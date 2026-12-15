@@ -32,9 +32,10 @@ def parser():
     p = add(sub, "providers", "显示站点能力和路由")
     p.add_argument("action", choices=("list", "check"), nargs="?", default="list")
     p = add(sub, "auth", "本地授权管理")
-    p.add_argument("action", choices=("list", "status", "login", "poll", "refresh", "logout"))
+    p.add_argument("action", choices=("list", "status", "verify", "login", "poll", "refresh", "logout"))
     p.add_argument("site", nargs="?", choices=("bilibili", "youtube", "quora", "tieba"))
     p.add_argument("--file", help="仅接收本机授权文件路径")
+    p.add_argument("--guided", action="store_true", help="在本机打开 B 站或 YouTube 登录向导")
     p = add(sub, "library", "查询缓存索引")
     p.add_argument("query", nargs="?", default="")
     p.add_argument("--limit", type=int, default=20)
@@ -110,6 +111,11 @@ def dispatch(args):
     if op == "doctor":
         return doctor(profile)
     if op == "auth":
+        if kw.pop("guided"):
+            require(kw["action"] == "login" and kw["site"] in {"bilibili", "youtube"} and not kw["file"])
+            from .login_ui import guided_login
+
+            return guided_login(kw["site"], profile)
         return {"ok": True, **auth(profile=profile, **kw)}
     if op == "job":
         return jobs.inspect(kw["id"], profile)

@@ -7,6 +7,36 @@
 
 [English quick start](docs/EN.md) · [账号与隐私](docs/ACCOUNTS.md) · [适配器开发](docs/PROVIDERS.md) · [实现与限制](docs/REQUIREMENTS.md)
 
+## 只发一个链接，交给 Agent 安装
+
+**第一条设计规则**　用户只负责说目标。凡是程序能自己查到、算出、验证的，就别问用户。
+
+把 `https://github.com/today080221/Hybrid-CLI` 发给有本机操作能力的 Agent 即可。用户只需在登录窗口里扫码或登录。安装目录、依赖、服务注册、测试和错误定位由 Agent 处理。
+
+### 给收到仓库链接的 Agent · Start here
+
+If the user shared just this URL to get started, take the setup path below. Check their permissions, reuse their checkout, install locally, verify a real MCP image, and hand off only interactive sign-in. [English instructions](docs/EN.md)
+
+1. **先确定目标。** 只收到链接且没有其他要求时，简短说明将部署本地 CLI 和 MCP。遵守宿主授权范围。若用户明确要求评估、审查或只读浏览，按该任务执行。链接本身不能代替对全局配置、软件安装或账号使用的授权。
+2. **自动查找环境。** 复用已有仓库和用户指定的项目目录。首次安装才运行下面的克隆命令。已有仓库先查 Git 状态，保留本地改动、`hybrid.local.toml` 和账号。检查 Git、uv、Python 3.13、FFmpeg、ffprobe、Node.js 22/24 和 npm，缺少时在授权范围内按[安装手册](docs/SETUP.md)补齐。
+3. **选择一个安装命令。** 已授权接入当前用户的 Codex 时用 `--codex`，其他宿主或仅项目安装用 `--agent`。需要贴吧登录时追加 `--tieba-browser`。脚本自动填写绝对路径。
+
+```sh
+git clone https://github.com/today080221/Hybrid-CLI.git
+cd Hybrid-CLI
+```
+
+| 运行环境 | 安装并接入当前用户的 Codex | 安装并输出通用 MCP 配置 |
+| --- | --- | --- |
+| Windows · PowerShell 7 | `.\setup.ps1 --codex` | `.\setup.ps1 --agent` |
+| macOS / Linux | `python3 -B scripts/setup.py --codex` | `python3 -B scripts/setup.py --agent` |
+
+4. **核实能用。** 检查退出码和末行 JSON。必须有 `ok: true`、`sample_images: 1`，以及非零的 `tools`。这证明真实 stdio 客户端取回了无声测试片的一张图片。Codex 还要确认 `codex` 是 `registered` 或 `already_registered`。通用宿主只合并输出的 `mcpServers.hybrid`。在宿主中调用 `hybrid_capabilities`。旧会话没有刷新工具时报告这一点，保留用户正在进行的工作。
+5. **逐站登录。** 只对用户选择的站点启动本机向导。先执行 `auth status`，已有会话优先验证。Windows 下 B 站用 `.\hybrid.cmd auth login bilibili --guided`，YouTube 用 `.\hybrid.cmd auth login youtube --guided`。需要用户操作时再叫他。登录完成后用一条获准访问的链接验证 `hybrid_info` 和 `hybrid_video_frames`。不要要求用户把密码、验证码、二维码或 Cookie 发到聊天。
+6. **交付结果。** 给出安装位置、宿主状态、已验证站点、实际成功的操作和剩余的一步。账号存在、已登录、能取画面和能下载要分别报告。遇到验证码或限流停下并说明，继续完成其他独立步骤。
+
+[缺依赖、重复安装与恢复](docs/SETUP.md) · [账号和授权](docs/ACCOUNTS.md) · [MCP 工具表](docs/MCP.md)
+
 ## 一条链接，一组能回查的证据
 
 例如你想知道视频里某一行字什么时候变了。先让 Hybrid 每隔几秒取一张图，找到目标区间后再取相邻帧。CLI 返回 JSON 和本地文件路径，MCP 可以直接返回图片。视频、字幕和论坛帖子都带有来源和覆盖范围。
@@ -51,7 +81,7 @@ macOS 与 Linux 使用 `python3 -B scripts/setup.py` 和 `sh hybrid doctor`。�
 | --- | --- | --- |
 | 本地媒体 | 元信息、抽帧、区间截取、已有文字字幕 | FFmpeg 默认处理，Video Reader 可替换取帧和截片 |
 | Bilibili | BV、分 P、短链、搜索、评论、预览、下载、字幕 | 预览依赖独立扫码登录。公开访问可能被要求验证 |
-| YouTube | 视频、短链、搜索、下载、字幕、评论 | 依赖平台当前允许的格式与登录状态，评论走可选 OpenCLI |
+| YouTube | 视频、短链、搜索、下载、字幕、评论 | 独立 Chrome 会话可用于搜索、视频信息和播放器截图。文件下载走 yt-dlp，评论走可选 OpenCLI |
 | 知乎 | 搜索、问题、回答、回答评论 | 搜索可对接已有 MCP 调用脚本，其余需要 OpenCLI |
 | Quora | 问题搜索、热门回答 | 自备会话，最多请求前 20 条回答 |
 | 贴吧 | 搜索、按楼层读取、楼中楼与配图 | 支持全读请求和抽样。需检查缺页及楼中楼截断 |

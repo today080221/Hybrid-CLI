@@ -12,6 +12,8 @@
 
 ## Bilibili
 
+桌面上运行 `.\hybrid.cmd auth login bilibili --guided`。在本机窗口扫码，手机确认后自动验证。`.\hybrid.cmd auth verify bilibili` 用于后续在线检查，只返回状态。登录后的默认搜索由 Video Reader 处理。无桌面时可分步执行下面的命令，二维码也只在本机查看。
+
 ```powershell
 .\hybrid.cmd auth login bilibili --profile research
 .\hybrid.cmd auth poll bilibili --profile research
@@ -22,7 +24,18 @@
 
 ## YouTube
 
-Windows 可从自己提供的短期 Netscape 格式文件导入域名属于 YouTube 的记录。当前版本不自动读取浏览器的账号数据库。登录后也可能遇到验证、地区或可用格式限制。
+Windows 安装了 Chrome 时，先用这条命令。
+
+```powershell
+.\hybrid.cmd auth login youtube --guided
+```
+
+点「登录 YouTube」，在新窗口的 Google 官方页面完成登录，看到账号头像后**关闭刚打开的窗口**。向导会自动确认网站登录状态。无须安装扩展、导出文件或关闭日常 Chrome。只在可信设备上授权，建议使用独立账号，跳过浏览器同步和保存密码。
+
+- 专用浏览器资料放在 `.codex/private/accounts/<profile>/youtube-chrome`，包含 Google 网站会话。后续调用用同一个独立目录，检查 YouTube 登录状态，支持搜索、元信息、按时间取画面和分镜。网页访问可能进入账号历史。既有 Chrome 资料不参与。
+- `auth status` 只检查文件。用 `auth verify youtube` 进行联网验证。连接浏览器时优先验证浏览器，`youtube_downloader` 单独报告文件状态。
+- 文件下载、字幕导出和基于下载的截片独立走 yt-dlp。专用窗口不会把登录凭据复制到下载器。公开下载仍可能遇到平台验证。只有需要且已有 YouTube 专用 Netscape 文件时，才用高级选项或下面的命令。拒绝混合多个站点的文件。自动化访问存在账号限制风险，参考 [yt-dlp 账号使用说明](https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies)。
+- `auth logout youtube` 会断开浏览器绑定并移除本工具导入的加密副本。Chrome 内的登录状态和文件原件仍保留。如需真正撤销会话，请在 Google 账号的设备管理中操作。
 
 ```powershell
 .\hybrid.cmd auth login youtube --file "<本机授权文件路径>" --profile research

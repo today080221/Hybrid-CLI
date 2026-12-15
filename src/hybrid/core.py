@@ -9,6 +9,7 @@ from pathlib import Path
 from .base import RETRY, Failure, clean, require, settings, translate_errors
 from .model import Provider, Request, Result, Source
 from .store import Store
+from .yt_browser import YouTubeChrome, connected
 
 
 def builtin():
@@ -17,7 +18,17 @@ def builtin():
     from .media import FFmpeg, Reader
     from .public import BiliPublic
 
-    return [FFmpeg(), Reader(), YtDlp(), BiliPublic(), Tieba(), OpenCLI(), Zhihu(), Quora()]
+    return [
+        FFmpeg(),
+        Reader(),
+        YtDlp(),
+        BiliPublic(),
+        Tieba(),
+        OpenCLI(),
+        Zhihu(),
+        Quora(),
+        YouTubeChrome(),
+    ]
 
 
 class Client:
@@ -48,6 +59,13 @@ class Client:
 
     def _route(self, r, preferred=None):
         names = self.routes.get(r.site, {}).get(r.operation, [])
+        if r.site == "youtube" and "youtube-chrome" in names and not preferred:
+            # Bind the selected account explicitly. Do not silently switch identities.
+            names = (
+                ["youtube-chrome"]
+                if connected(r.profile)
+                else [n for n in names if n != "youtube-chrome"]
+            )
         if preferred:
             require(preferred in names, "指定的提供方没有在此站点能力下启用。")
             names = [preferred]
@@ -80,7 +98,22 @@ class Client:
             src = r.source
             extra = {}
             if operation in ("clip", "frames", "storyboard"):
-                if r.site != "local":
+                browser_frames = (
+                    r.site == "youtube"
+                    and operation in ("frames", "storyboard")
+                    and not download_provider
+                    and (
+                        provider == "youtube-chrome"
+                        or (
+                            not provider
+                            and connected(profile)
+                            and "youtube-chrome" in self.routes.get("youtube", {}).get("frames", [])
+                        )
+                    )
+                )
+                if browser_frames:
+                    provider = "youtube-chrome"
+                if r.site != "local" and not browser_frames:
                     require(r.site in ("bilibili", "youtube"))
                     acquired = self._route(
                         replace(
@@ -94,7 +127,10 @@ class Client:
                     r = replace(r, source=Source("local", path.name, str(path)))
                     extra["acquisition"] = {k: acquired[k] for k in ("provider", "attempts", "cached")}
                 if operation == "storyboard":
-                    info = self._route(replace(r, operation="info"))["data"]
+                    info = self._route(
+                        replace(r, operation="info"), "youtube-chrome" if browser_frames else None
+                    )["data"]
+                    require(info.get("duration"), "此视频没有可用于采样的固定时长。")
                     o = r.options
                     end = min(info["duration"], o.get("end", info["duration"]))
                     require(end > o["start"])

@@ -1,5 +1,6 @@
 """Local account lifecycle. No credentials accepted via the agent API."""
 
+import hashlib
 import json
 import os
 import re
@@ -10,7 +11,20 @@ from pathlib import Path
 
 from filelock import FileLock
 
-from .base import NODE, RUNTIME, Failure, binary, child_env, classify, invoke, paths, require, settings
+from .base import (
+    NODE,
+    RUNTIME,
+    Failure,
+    binary,
+    child_env,
+    classify,
+    invoke,
+    paths,
+    require,
+    settings,
+    translate_errors,
+)
+from .yt_browser import binding, connected, run_chrome
 
 
 def reader_config(profile):
@@ -73,10 +87,14 @@ def state(profile, site):
 
 
 def status(profile):
-    return {
+    out = {
         s: ("stored_unverified" if state(profile, s).is_file() else "absent")
         for s in ("bilibili", "youtube", "quora", "tieba")
     } | {"opencli": "bound_unverified" if alias(profile) else "not_bound"}
+    out["youtube_downloader"] = out["youtube"]
+    if connected(profile):
+        out["youtube"] = "browser_stored_unverified"
+    return out
 
 
 def alias(profile):
@@ -89,35 +107,72 @@ def alias(profile):
 def scope(profile, site):
     # A non-secret identifier, never derived from the contents of a cookie.
     p = state(profile, site)
+    if site == "youtube" and connected(profile):
+        key = binding(profile).stat().st_mtime_ns
+        key2 = p.stat().st_mtime_ns if p.is_file() else 0
+        return f"yt:{key}:{key2}"
     if p and p.exists():
+        if site == "bilibili":
+            # Video Reader rewrites verified_at even on a read. Key by login, not by file mtime.
+            try:
+                record = json.loads(p.read_bytes())
+                marker, issued = record["account_marker"], record["created_at"]
+                if marker and issued:
+                    return hashlib.sha256(f"bili:{profile}:{marker}:{issued}".encode()).hexdigest()
+            except (ValueError, OSError, TypeError, KeyError):
+                pass
         st = p.stat()
         return f"{st.st_mtime_ns}-{st.st_size}"
     return "anonymous"
 
 
-def import_youtube(profile, source_path):
+def youtube_data(source_path):
+    src = Path(source_path)
+    require(not str(src).startswith("\\\\") and not src.is_symlink(), "请选择本机文件。")
+    require(src.is_file() and 0 < src.stat().st_size < 2_000_000, "请选择有效的站点导出文件。")
+    try:
+        records = src.read_text(encoding="utf-8-sig").splitlines()
+    except (OSError, UnicodeError):
+        raise Failure("invalid_input", "无法读取，请重新选择 Netscape 格式的 txt 文件。") from None
+    lines = []
+    for line in records:
+        if not line or (line.startswith("#") and not line.startswith("#HttpOnly_")):
+            continue
+        fields = line.split("\t")
+        require(len(fields) == 7, "文件格式错误，请使用 Netscape 格式。")
+        host = fields[0].removeprefix("#HttpOnly_").lstrip(".").lower()
+        require(
+            bool(re.fullmatch(r"(?:[a-z0-9-]+\.)*youtube\.com", host)),
+            "文件包含其他网站。请只导出当前 YouTube 站点，不要使用 Export All Cookies。",
+        )
+        require(
+            fields[1] in {"TRUE", "FALSE"}
+            and fields[3] in {"TRUE", "FALSE"}
+            and fields[4].isdigit()
+            and fields[2].startswith("/")
+            and fields[5],
+            "文件格式错误，请使用 Netscape 格式。",
+        )
+        lines.append(line)
+    require(bool(lines), "没有 YouTube 记录，请在 YouTube 页面选择 Netscape 格式。")
+    return ("# Netscape HTTP Cookie File\r\n" + "\r\n".join(lines) + "\r\n").encode()
+
+
+def store_youtube(profile, data):
     require(os.name == "nt", "本机导入需要 Windows DPAPI。")
     import win32crypt
 
-    src = Path(source_path).resolve()
-    require(src.is_file() and src.stat().st_size < 2_000_000)
-    lines = []
-    for line in src.read_text(encoding="utf-8-sig").splitlines():
-        fields = line.split("\t")
-        if len(fields) != 7:
-            continue
-        host = fields[0].removeprefix("#HttpOnly_").lstrip(".").lower()
-        if host == "youtube.com" or host.endswith(".youtube.com"):
-            lines.append(line)
-    require(bool(lines), "请在本机选择仅用于 YouTube 的 Netscape 格式文件。")
-    data = ("# Netscape HTTP Cookie File\n" + "\n".join(lines) + "\n").encode()
     dest = state(profile, "youtube")
-    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     blob = win32crypt.CryptProtectData(data, "Hybrid YouTube", None, None, None, 1)
     with tempfile.NamedTemporaryFile(dir=dest.parent, delete=False) as out:
         out.write(blob)
     Path(out.name).replace(dest)
     return {"site": "youtube", "profile": profile, "status": "stored_unverified"}
+
+
+def import_youtube(profile, source_path):
+    return store_youtube(profile, youtube_data(source_path))
 
 
 @contextmanager
@@ -145,6 +200,35 @@ def auth(action, site, profile, *, file=None):
     target = state(profile, site)
     if action == "status":
         return {"site": site, "profile": profile, "status": status(profile)[site]}
+    if action == "verify":
+        with translate_errors():
+            if site == "bilibili" and target.is_file():
+                result = reader(profile, "login", "status")
+                method = "reader"
+            elif site == "youtube" and connected(profile):
+                result = run_chrome(profile, "verify")
+                method = "chrome"
+            elif site == "youtube" and target.is_file():
+                from .login_ui import signed_in
+
+                with youtube_session(profile) as src:
+                    result = {"authenticated": signed_in(src.read_bytes())}
+                method = "file"
+            elif site in ("youtube", "bilibili"):
+                raise Failure("login_required")
+            else:
+                raise Failure("unsupported")
+        if result.get("status") == "unavailable":
+            raise Failure("unavailable")
+        if result.get("authenticated") is not True:
+            raise Failure("login_required")
+        return {
+            "site": site,
+            "profile": profile,
+            "status": "authenticated",
+            "authenticated": True,
+            "method": method,
+        }
     if site == "bilibili":
         require(action in ("login", "poll", "refresh", "logout"))
         pending = target.parent / "pending.id"
@@ -213,6 +297,9 @@ def auth(action, site, profile, *, file=None):
         raise Failure("unavailable")
     if action == "logout" and site in ("youtube", "quora", "tieba"):
         target.unlink(missing_ok=True)
+        if site == "youtube" and connected(profile):
+            binding(profile).unlink(missing_ok=True)
+            return {"site": site, "status": "disconnected", "browser_session_retained": True}
         return {"site": site, "status": "local_copy_removed"}
     if site == "youtube" and action == "login":
         require(file, "请用 --file 指定本机 YouTube Netscape 文件路径，勿粘贴凭据。")

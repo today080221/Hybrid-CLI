@@ -3,13 +3,14 @@
 import asyncio
 import base64
 import json
+import logging
 from pathlib import Path
 
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ImageContent, TextContent
 
 from . import jobs
-from .accounts import status
+from .accounts import auth, status
 from .base import RUNTIME, Failure, clean, inside, profile_name
 from .core import Client, fail
 from .operations import doctor, search
@@ -67,9 +68,17 @@ def hybrid_capabilities() -> dict:
 
 
 @server.tool()
-def hybrid_auth(profile: str = "default") -> dict:
-    """Check local session presence. Login actions remain in the interactive CLI."""
-    return status(profile_name(profile))
+def hybrid_auth(profile: str = "default", verify: str | None = None) -> dict:
+    """List stored sessions locally. Pass verify='bilibili' or 'youtube' for an explicit live check."""
+    try:
+        profile = profile_name(profile)
+        if verify is None:
+            return status(profile)
+        return {"ok": True, **auth("verify", verify, profile)}
+    except Failure as exc:
+        return fail(exc.code)
+    except Exception:
+        return fail("internal")
 
 
 @server.tool()
@@ -225,4 +234,5 @@ async def hybrid_job(job_id: str, profile: str = "default") -> list[TextContent 
 
 
 def serve():
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     server.run(transport="stdio")

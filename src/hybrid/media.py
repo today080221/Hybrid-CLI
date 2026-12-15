@@ -6,7 +6,7 @@ from pathlib import Path
 
 from .accounts import reader, state
 from .base import Failure, binary, inside, invoke, paths, require
-from .model import Result
+from .model import Result, page
 
 
 def probe(path):
@@ -197,6 +197,7 @@ class Reader:
         ("local", "frames"),
         ("local", "clip"),
         ("bilibili", "preview"),
+        ("bilibili", "search"),
         ("bilibili", "comments"),
         ("bilibili", "download"),
         ("youtube", "download"),
@@ -205,6 +206,33 @@ class Reader:
     def run(self, r, directory):
         o, p, op = r.options, r.profile, r.operation
         work = paths(p)[1] / "reader"
+        if op == "search":
+            if not state(p, "bilibili").is_file():
+                raise Failure("not_installed", "未配置 B 站登录搜索。")
+            res = reader(
+                p,
+                "search",
+                r.source.id,
+                "--page",
+                o["page"],
+                "--page-size",
+                o["limit"],
+                "--include-cached",
+            )
+            if (res.get("authentication") or {}).get("authenticated") is not True:
+                raise Failure("login_required")
+            return page(
+                [
+                    {
+                        "title": item.get("title"),
+                        "author": item.get("uploader"),
+                        "url": item["url"],
+                        "duration": item.get("duration_seconds"),
+                    }
+                    for item in res["items"][: o["limit"]]
+                ],
+                total=res.get("total_results"),
+            )
         if op in ("preview", "comments"):
             if not state(p, "bilibili").is_file():
                 raise Failure("login_required")

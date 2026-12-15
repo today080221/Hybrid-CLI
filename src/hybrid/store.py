@@ -27,6 +27,8 @@ def key_for(r, name):
     if r.operation == "download":
         opts = {k: opts[k] for k in ("quality", "video_only")}
     source = [r.site, r.source.url]
+    if name == "youtube-chrome":
+        source.append("player-frame-v1")
     if r.site == "local":
         s = Path(r.source.url).stat()
         source.extend([s.st_size, s.st_mtime_ns])

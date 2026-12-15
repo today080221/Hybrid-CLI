@@ -2,6 +2,14 @@
 
 Hybrid gives AI agents and people the same local interface to inspect media and read community sources. It is intended for a trusted desktop user. CLI responses are JSON. MCP delivers metadata, paths and selected frames. No model API key is required.
 
+## For an agent that received only the project link
+
+Start with the user's goal and the permissions of the local host. Reuse a stable checkout. Check prerequisites, install missing components where authorized, verify a real MCP image and report the result. A request to review the project only needs a review. Keep users out of path lookup and diagnostics.
+
+On Windows run `.\setup.ps1 --codex` to install, test and register the current user's Codex server. On Linux and macOS use `python3 -B scripts/setup.py --codex`. Replace `--codex` with `--agent` to print a portable MCP entry without modifying the host. `--verify-only` skips installation. An existing different or disabled entry is preserved. Confirm `ok`, `tools` and `sample_images` in the final JSON line. Call `hybrid_capabilities` in the host when available.
+
+For authorized Windows sign-in, open `.\hybrid.cmd auth login bilibili --guided` or `.\hybrid.cmd auth login youtube --guided` one at a time. The user confirms the Bilibili QR or signs in through a dedicated Chrome window and closes it. Recheck with `auth verify` and the site name. YouTube browser playback frames, search and metadata use that browser session. The downloader has a separate authorization scope. Report capabilities independently.
+
 ## Install
 
 Install Git, uv, Python 3.13, Node.js 22 or 24 with npm, and FFmpeg with ffprobe on PATH. In a fresh clone run these commands.

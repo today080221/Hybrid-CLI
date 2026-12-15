@@ -33,7 +33,18 @@ def main():
         "--tieba-browser", action="store_true", help="Install the optional local Chromium headless shell"
     )
     parser.add_argument("--offline", action="store_true")
+    parser.add_argument(
+        "--agent", action="store_true", help="Verify project dependencies, MCP and frames"
+    )
+    parser.add_argument(
+        "--codex", action="store_true", help="Verify, then register this checkout in Codex"
+    )
+    parser.add_argument("--verify-only", action="store_true", help="Verify without installing packages")
     args = parser.parse_args()
+    if (args.agent or args.codex or args.verify_only) and args.only:
+        parser.error("Use a full install with --agent or --codex.")
+    if args.verify_only and args.tieba_browser:
+        parser.error("--verify-only does not install browsers.")
     tmp = RUNTIME / "tmp"
     tmp.mkdir(parents=True, exist_ok=True)
     env = dict(
@@ -56,7 +67,7 @@ def main():
         for scheme, url in urllib.request.getproxies().items():
             if scheme in ("http", "https"):
                 env.setdefault(f"{scheme.upper()}_PROXY", url)
-    names = args.only or [*PROJECTS, "node"]
+    names = [] if args.verify_only else (args.only or [*PROJECTS, "node"])
     for name in names:
         if name == "node":
             npm = shutil.which("npm.cmd" if os.name == "nt" else "npm")
@@ -99,6 +110,25 @@ def main():
             ROOT / "integrations/node",
             env,
         )
+    if args.agent or args.codex or args.verify_only:
+        core = RUNTIME / "envs" / "core" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+        if not core.is_file():
+            sys.exit("Missing core. Run scripts/setup.py --agent first.")
+        run(
+            [
+                str(core),
+                "-I",
+                "-B",
+                "-X",
+                "utf8",
+                "-m",
+                "hybrid.onboard",
+                *(["--codex"] if args.codex else []),
+            ],
+            ROOT,
+            env,
+        )
+        return
     print("Ready. Run .\\hybrid.cmd doctor on Windows, or sh hybrid doctor on Unix.")
 
 

@@ -132,7 +132,8 @@ def child_env(profile):
         "ALL_PROXY",
     }
     env = {k: v for k, v in os.environ.items() if k.upper() in keys}
-    for directory in (account, work / "tmp", work / "config", work / "local", work / "reader"):
+    account.mkdir(mode=0o700, parents=True, exist_ok=True)
+    for directory in (work / "tmp", work / "config", work / "local", work / "reader"):
         directory.mkdir(exist_ok=True, parents=True)
     if url := proxy():
         env["HTTP_PROXY"] = env["HTTPS_PROXY"] = url
@@ -171,6 +172,8 @@ def classify(text):
             "challenge",
             (
                 "target_blocked",
+                "returned code -412",
+                "http error 412",
                 "captcha",
                 "not a bot",
                 "verification required",

@@ -15,7 +15,7 @@ comments = ["dsh-tieba"]
 frames = ["ffmpeg", "reader"]
 ```
 
-本地解码由 `sites.local` 选择。给远程 URL 取帧时先选择该站的下载器，再用本地解码器。CLI 支持分别指定 `--download-provider` 和 `--provider`。如果明确指定某个 Provider，失败时不会换用其他实现。
+本地解码由 `sites.local` 选择。通常给远程 URL 取帧时先选择该站的下载器，再用本地解码器。已连接的 YouTube 专用 Chrome 可以直接从网页播放器取帧，遇到验证或会话过期时停止。需要本地解码时显式指定下载器或本地解码器。CLI 支持分别指定 `--download-provider` 和 `--provider`。如果明确指定某个 Provider，失败时不会换用其他实现。
 
 ## 最小的第三方或自研实现
 
@@ -54,6 +54,7 @@ print(client.execute("read", "https://tieba.baidu.com/p/1234567"))
 | 视频处理 | 系统可执行文件 | [FFmpeg](https://ffmpeg.org/) |
 | Quora | 独立 CLI 的只读参数 | [Quora MCP](https://github.com/cotlet-connect/quora-mcp) |
 | 贴吧 | 调用受限的本地 Node 适配器 | [dsh-plugin-tieba](https://github.com/referiw/dsh-plugin-tieba) |
+| YouTube 浏览器读取 | 专用 Chrome 目录，仅在用户登录后启用 | [Playwright](https://playwright.dev/docs/api/class-browsertype#browser-type-launch-persistent-context) |
 | 浏览器站点补充 | 白名单命令和指定配置 | [OpenCLI](https://github.com/jackwener/OpenCLI) |
 | 本地 MCP | Python SDK | [Model Context Protocol](https://github.com/modelcontextprotocol/python-sdk) |
 

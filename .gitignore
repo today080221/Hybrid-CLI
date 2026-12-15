@@ -14,6 +14,8 @@ hybrid.local.toml
 .env*
 *.cookies
 cookies*.txt
+*cookies*.txt
+youtube-import.txt
 *.sqlite*
 *.log
 *.dpapi
