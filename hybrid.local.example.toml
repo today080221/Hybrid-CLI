@@ -1,0 +1,16 @@
+# Copy only the sections you need to hybrid.local.toml.
+[storage]
+quota_mib = 2048
+retention_days = 7
+
+[sites.local]
+frames = ["reader", "ffmpeg"]
+
+[profiles.research]
+opencli = "research"
+
+# [network]
+# proxy = "http://127.0.0.1:8080"
+
+# [tools]
+# zhihu_mcp_script = "~/my-tools/zhihu-search.ps1"

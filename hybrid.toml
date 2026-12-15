@@ -1,0 +1,38 @@
+[storage]
+quota_mib = 2048
+retention_days = 7
+
+[sites.bilibili]
+info = ["ytdlp", "bili-public"]
+download = ["ytdlp", "reader"]
+subtitles = ["ytdlp"]
+search = ["bili-public", "opencli"]
+comments = ["bili-public", "reader"]
+preview = ["reader"]
+
+[sites.youtube]
+info = ["ytdlp"]
+download = ["ytdlp", "reader"]
+subtitles = ["ytdlp"]
+search = ["ytdlp", "opencli"]
+comments = ["opencli"]
+
+[sites.local]
+info = ["ffmpeg"]
+frames = ["ffmpeg", "reader"]
+clip = ["ffmpeg", "reader"]
+subtitles = ["ffmpeg"]
+
+[sites.tieba]
+search = ["opencli"]
+read = ["dsh-tieba", "opencli"]
+comments = ["dsh-tieba", "opencli"]
+
+[sites.zhihu]
+search = ["zhihu-mcp"]
+read = ["opencli"]
+comments = ["opencli"]
+
+[sites.quora]
+search = ["quora-mcp"]
+read = ["quora-mcp"]

@@ -1,0 +1,32 @@
+name: tests
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  offline-contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Install prerequisites
+        run: |
+          python -m pip install uv==0.13.4
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg
+      - name: Install locked dependencies
+        run: python -B scripts/setup.py
+      - name: Check package and local media contracts
+        run: |
+          sh hybrid doctor
+          .runtime/envs/core/bin/ruff check src scripts tests
+          .runtime/envs/core/bin/ruff format --check src scripts tests
+          .runtime/envs/core/bin/python -I -B -m unittest discover -s tests -v

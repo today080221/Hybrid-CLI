@@ -1,0 +1,10 @@
+{
+  "name": "hybrid-local-adapters",
+  "private": true,
+  "version": "0.1.0",
+  "dependencies": {
+    "@jackwener/opencli": "2.1.0",
+    "dsh-plugin-tieba": "0.3.5",
+    "playwright": "1.66.0"
+  }
+}

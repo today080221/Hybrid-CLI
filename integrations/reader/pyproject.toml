@@ -1,0 +1,5 @@
+[project]
+name = "hybrid-reader"
+version = "0.1.0"
+requires-python = ">=3.13,<3.15"
+dependencies = ["agent-video-reader @ git+https://github.com/Kandecho/Video-Reader.git@5a93389c0a64ac2e97f3083a1f89beecda214fa4"]

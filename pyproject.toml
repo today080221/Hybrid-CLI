@@ -1,0 +1,27 @@
+[project]
+name = "hybrid-cli"
+version = "0.1.0"
+description = "Local CLI and MCP access to video and community sources"
+license = "MIT"
+readme = "README.md"
+requires-python = ">=3.13,<3.15"
+dependencies = ["mcp>=1.30,<2", "filelock>=3.20,<5"]
+
+[project.scripts]
+hybrid = "hybrid.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.10,<0.14"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = ["ruff>=0.14,<1"]
+
+[tool.ruff]
+line-length = 105
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "B", "UP"]
+
+[tool.uv.build-backend]
+module-name = "hybrid"

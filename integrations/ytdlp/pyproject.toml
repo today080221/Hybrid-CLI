@@ -1,0 +1,5 @@
+[project]
+name = "hybrid-ytdlp"
+version = "0.1.0"
+requires-python = ">=3.13,<3.15"
+dependencies = ["yt-dlp[default]==2026.12.12"]
