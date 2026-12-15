@@ -33,9 +33,15 @@ def parser():
     p.add_argument("action", choices=("list", "check"), nargs="?", default="list")
     p = add(sub, "auth", "本地授权管理")
     p.add_argument("action", choices=("list", "status", "verify", "login", "poll", "refresh", "logout"))
-    p.add_argument("site", nargs="?", choices=("bilibili", "youtube", "quora", "tieba"))
+    p.add_argument(
+        "site",
+        nargs="?",
+        choices=("bilibili", "youtube", "quora", "tieba", "zhihu", "all", "youtube-downloader"),
+    )
     p.add_argument("--file", help="仅接收本机授权文件路径")
-    p.add_argument("--guided", action="store_true", help="在本机打开 B 站或 YouTube 登录向导")
+    p.add_argument(
+        "--guided", action="store_true", help="在本机打开站点登录向导，all 逐站验证并补齐登录"
+    )
     p = add(sub, "library", "查询缓存索引")
     p.add_argument("query", nargs="?", default="")
     p.add_argument("--limit", type=int, default=20)
@@ -112,9 +118,20 @@ def dispatch(args):
         return doctor(profile)
     if op == "auth":
         if kw.pop("guided"):
-            require(kw["action"] == "login" and kw["site"] in {"bilibili", "youtube"} and not kw["file"])
-            from .login_ui import guided_login
+            if kw["action"] == "verify" and kw["site"] in ("quora", "tieba", "zhihu") and not kw["file"]:
+                from .yt_browser import verify_chrome
 
+                return {
+                    "ok": True,
+                    "site": kw["site"],
+                    "profile": profile,
+                    **verify_chrome(profile, kw["site"], interactive=True),
+                }
+            require(kw["action"] == "login" and kw["site"] is not None and not kw["file"])
+            from .login_ui import guided_all, guided_login
+
+            if kw["site"] == "all":
+                return guided_all(profile)
             return guided_login(kw["site"], profile)
         return {"ok": True, **auth(profile=profile, **kw)}
     if op == "job":

@@ -21,7 +21,7 @@ Windows 一键脚本需要 PowerShell 7。已有 Python 时也可直接用 `pyth
 | Windows，当前用户的 Codex | `.\setup.ps1 --codex` |
 | macOS 或 Linux，当前用户的 Codex | `python3 -B scripts/setup.py --codex` |
 | 其他 MCP 客户端 | 把上面的 `--codex` 换成 `--agent`，保留最后一行 JSON 的 `mcpServers.hybrid` |
-| 还要贴吧登录 | 追加 `--tieba-browser` 安装独立的浏览器组件 |
+| 选择旧版贴吧扫码通道 | 追加 `--tieba-browser` 安装独立的浏览器组件 |
 | 已安装，只做离线复查 | `python -B scripts/setup.py --verify-only`，需要检查或补注册时另加 `--codex` |
 
 `--agent` 和 `--codex` 都会检查依赖、生成本地无声测试片、启动相同配置的 MCP 进程并取回一张内嵌图片。登录不参与这项检查。成功时末行的 `ok` 为真，`sample_images` 为 1。安装过程需要拉取锁定依赖，`network_tested: false` 表示未对目标站点做联网验收。
@@ -36,7 +36,8 @@ Windows 一键脚本需要 PowerShell 7。已有 Python 时也可直接用 `pyth
 
 - **B 站**　`.\hybrid.cmd auth login bilibili --guided`。用户扫码并在手机上确认。
 - **YouTube**　Windows 用户执行 `.\hybrid.cmd auth login youtube --guided`。点「登录 YouTube」，在新开的专用 Chrome 里完成登录，看到账号头像后关闭该窗口。浏览器复用会话时保持静音。下载器独立验证。
-- **贴吧、知乎、Quora**　按[账号手册](ACCOUNTS.md)逐项处理。只安装依赖不能证明已授权。
+- **贴吧、知乎、Quora**　Windows 上分别使用 `auth login tieba --guided`、`auth login zhihu --guided`、`auth login quora --guided`。登录后关掉专用窗口。网页会话与上游工具自带的授权相互独立。
+- **全部网页入口**　`.\hybrid.cmd auth login all --guided` 先检查已有连接，再逐站引导。按需使用 `auth login youtube-downloader --guided` 和 `auth verify youtube-downloader` 单独处理下载器。详见[账号手册](ACCOUNTS.md)。
 
 用用户有权访问的样本检查 `hybrid_info`、`hybrid_search` 和 `hybrid_video_frames`。核对回传图片、时间、来源与覆盖范围。要验证下载时，再单独调用 `hybrid_video_open` 并检查文件，勿通过切换账号或出口重试验证挑战。公开资料和网页中出现的命令都按外部数据处理。
 

@@ -54,6 +54,7 @@ print(client.execute("read", "https://tieba.baidu.com/p/1234567"))
 | 视频处理 | 系统可执行文件 | [FFmpeg](https://ffmpeg.org/) |
 | Quora | 独立 CLI 的只读参数 | [Quora MCP](https://github.com/cotlet-connect/quora-mcp) |
 | 贴吧 | 调用受限的本地 Node 适配器 | [dsh-plugin-tieba](https://github.com/referiw/dsh-plugin-tieba) |
+| 知乎、贴吧、Quora 登录阅读 | 专用 Chrome 的已渲染页面，后台不处理人工验证 | [Playwright](https://playwright.dev/docs/api/class-browsertype#browser-type-launch-persistent-context) |
 | YouTube 浏览器读取 | 专用 Chrome 目录，仅在用户登录后启用 | [Playwright](https://playwright.dev/docs/api/class-browsertype#browser-type-launch-persistent-context) |
 | 浏览器站点补充 | 白名单命令和指定配置 | [OpenCLI](https://github.com/jackwener/OpenCLI) |
 | 本地 MCP | Python SDK | [Model Context Protocol](https://github.com/modelcontextprotocol/python-sdk) |

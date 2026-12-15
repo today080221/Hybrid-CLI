@@ -64,7 +64,7 @@ class Setup(TestCase):
             mock.assert_called_once_with("youtube", "default")
             for args in [
                 ["status", "youtube"],
-                ["login", "tieba"],
+                ["verify", "bilibili"],
                 ["login", "youtube", "--file", "bad"],
             ]:
                 with self.assertRaises(Failure):

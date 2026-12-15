@@ -11,7 +11,7 @@ import httpx
 
 from .accounts import auth, state, store_youtube, youtube_data
 from .base import Failure, paths, proxy, require
-from .yt_browser import start_chrome, verify_chrome
+from .yt_browser import binding, connected, start_chrome, verify_chrome
 
 YOUTUBE = "https://www.youtube.com/"
 
@@ -42,7 +42,7 @@ def signed_in(data):
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            jar._really_load(StringIO(data.decode()), "<local>", True, False)
+            jar._really_load(StringIO(data.decode(), newline=None), "<local>", True, False)
     except (OSError, ValueError, AssertionError) as exc:
         raise Failure("invalid_input", "文件无效，请重新导出 Netscape 格式。") from exc
     if not any(
@@ -91,17 +91,64 @@ def signed_in(data):
     )
 
 
-def verify_import(profile, path):
+def verify_import(profile, path, remove_staging=False):
     data = youtube_data(path)
     if not signed_in(data):
         raise Failure("login_required")
     store_youtube(profile, data)
-    return {"authenticated": True, "status": "authenticated"}
+    removed = False
+    if remove_staging and path == paths(profile)[0] / "youtube-import.txt":
+        try:
+            if not path.is_symlink() and youtube_data(path) == data:
+                path.unlink()
+                removed = True
+        except (OSError, Failure):
+            pass
+    return {"authenticated": True, "status": "authenticated", "staging_removed": removed}
+
+
+LABELS = {
+    "bilibili": "哔哩哔哩",
+    "youtube": "YouTube",
+    "zhihu": "知乎",
+    "tieba": "百度贴吧",
+    "quora": "Quora",
+}
+
+
+def guided_all(profile):
+    results = {}
+    for site in LABELS:
+        if (site == "bilibili" and state(profile, site).is_file()) or connected(profile, site):
+            try:
+                results[site] = auth("verify", site, profile)
+                continue
+            except Failure as err:
+                if err.code != "login_required":
+                    results[site] = {"status": err.code}
+                    continue
+        try:
+            results[site] = guided_login(site, profile)
+        except Failure as err:
+            results[site] = {"status": err.code}
+    # The optional downloader is a different authorization, never initiate an extension install.
+    downloader = {"status": "not_configured"}
+    if state(profile, "youtube").is_file():
+        try:
+            downloader = auth("verify", "youtube-downloader", profile)
+        except Failure as err:
+            downloader = {"status": err.code}
+    return {
+        "profile": profile,
+        "ok": all(result.get("authenticated") is True for result in results.values()),
+        "results": results,
+        "youtube_downloader": downloader,
+    }
 
 
 def guided_login(site, profile):
-    require(site in ("youtube", "bilibili"))
-    require(site != "youtube" or os.name == "nt", "YouTube 本地导入目前需要 Windows。")
+    require(site in LABELS or site == "youtube-downloader")
+    require(site == "bilibili" or os.name == "nt", "专用 Chrome 登录目前需要 Windows。")
     try:
         import tkinter as tk
         from tkinter import filedialog, messagebox
@@ -112,13 +159,18 @@ def guided_login(site, profile):
     except tk.TclError:
         raise Failure("interaction_required", "需要图形桌面，或改用命令行登录。") from None
     win.withdraw()
-    title = "YouTube" if site == "youtube" else "哔哩哔哩"
+    title = LABELS.get(site, "YouTube 下载授权")
     win.title(f"Hybrid-CLI  ·  {title} 登录向导")
     win.configure(bg="white")
     win.resizable(False, False)
-    account = state(profile, site)
+    account = (
+        state(profile, "youtube")
+        if site == "youtube-downloader"
+        else (state(profile, site) if site in ("bilibili", "youtube") else binding(profile, site))
+    )
     paths(profile)[0].mkdir(mode=0o700, parents=True, exist_ok=True)
-    account.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if site == "bilibili":
+        account.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     font = "Microsoft YaHei UI" if os.name == "nt" else "TkDefaultFont"
     output = {"ok": False, "site": site, "profile": profile, "status": "cancelled"}
     status = tk.StringVar(value="")
@@ -200,46 +252,110 @@ def guided_login(site, profile):
 
     text(f"HYBRID   /   {profile}", True, "#006859", 17, 10)
     text(f"连接 {title}", True, "#10273d", 1, 18)
-    if site == "youtube":
-        text("登录后就能搜索、读视频信息和取画面。", True, top=14, size=12)
+    if site == "youtube-downloader":
+        dest = paths(profile)[0] / "youtube-import.txt"
+        text("1    在专用 Chrome 添加扩展", True, top=11, size=11)
         text(
-            "点「登录 YouTube」，在新窗口登录。看到右上角有账号头像后，直接关掉那个窗口。这里会自动确认结果。"
+            "Get cookies.txt LOCALLY，发布者 kairi003。有读取站点及下载权限，用后可移除。已有站点文件可直接到第 3 步。"
+        )
+        button(row(), "打开 Chrome 商店", lambda: start_chrome(profile, download_page="store"))
+        text("2    只导出 YouTube 这一站", True, top=13, size=11)
+        text(
+            "点绿色按钮后会打开一页英文规则。点 Chrome 右上角的拼图 → Get cookies.txt LOCALLY → Netscape → Export As。请勿点 Export All Cookies。"
+        )
+
+        def prepare():
+            win.clipboard_clear()
+            win.clipboard_append(str(dest))
+            win.update_idletasks()
+            status.set("已复制文件名。在另存为窗口按 Ctrl+V，再点保存。")
+            start_chrome(profile, download_page="youtube")
+
+        button(row(), "复制完整文件名并打开 YouTube", prepare, True)
+        text("在「文件名」框按 Ctrl+V 再保存。完整路径如下。")
+        filepath = tk.Entry(
+            win, readonlybackground="#eef3f7", relief="flat", width=68, font=("Consolas", 10)
+        )
+        filepath.insert(0, str(dest))
+        filepath.configure(state="readonly")
+        filepath.pack(fill="x", padx=26, pady=(6, 0), ipady=5)
+        text("3    保存后回到这里验证", True, top=12, size=11)
+        text(
+            "用 Windows 当前账号加密保存。绿色按钮会在成功后删除上方临时明文。手动选的文件由你保管。请勿分享文件。",
+            color="#8b5209",
+        )
+
+        def import_one(path, temporary=False):
+            if not path.is_file():
+                status.set("未找到临时文件。请确认保存位置，或点「手动选文件」。")
+                return
+            if confirm():
+                status.set("正在向 YouTube 确认登录状态…")
+                run(verify_import, profile, path, temporary)
+
+        def pick_file():
+            path = filedialog.askopenfilename(
+                title="选择 YouTube 专用文件",
+                initialdir=str(downloads()),
+                filetypes=[("Netscape", "*.txt *.cookies"), ("所有文件", "*.*")],
+                parent=win,
+            )
+            if path:
+                import_one(Path(path))
+
+        r = row()
+        button(r, "验证并清理临时文件", lambda: import_one(dest, True), True)
+        button(r, "手动选文件", pick_file)
+        button(r, "管理扩展", lambda: start_chrome(profile, download_page="extensions"))
+        text("登录授权不保证所有格式均可下载，自动化访问存在账号风险。", color="#657385")
+    elif site != "bilibili":
+        text(
+            "登录后可搜索视频、读信息和取画面。"
+            if site == "youtube"
+            else "授权 Hybrid 在这台电脑上读取站点资料。",
+            True,
+            top=14,
+            size=12,
+        )
+        text(
+            "点下面的绿色按钮，在新窗口完成登录。看到账号头像后关掉那个窗口，向导就会自动检查登录结果。"
         )
         text("无需插件。专用 Chrome 只保存在这台电脑上，与日常浏览器分开。", color="#006859", top=10)
 
         def login_chrome():
-            proc = start_chrome(profile)
+            proc = start_chrome(profile, site)
             while proc.poll() is None:
                 if stopped.wait(0.5):
                     return {}
             if stopped.is_set():
                 return {}
             messages.put({"checking": True})
-            return verify_chrome(profile)
+            return verify_chrome(profile, site)
 
         def launch():
             status.set("在新窗口完成登录，看到头像后关闭新窗口。")
             run(login_chrome)
 
-        button(row(), "登录 YouTube", launch, True)
-        text(
-            "仅下载器需要额外授权时，才需要单独导入文件。浏览器登录不会向下载器复制登录凭据。",
-            color="#526275",
-            top=17,
-        )
-
-        def choose():
-            selected = filedialog.askopenfilename(
-                parent=win,
-                initialdir=str(downloads()),
-                title="选择已导出的 YouTube 站点文件",
-                filetypes=[("Netscape", "*.txt *.cookies"), ("所有文件", "*.*")],
+        button(row(), f"登录 {title}", launch, True)
+        if site == "youtube":
+            text(
+                "仅下载器需要额外授权时，才需要单独导入文件。浏览器登录不会向下载器复制登录凭据。",
+                color="#526275",
+                top=17,
             )
-            if selected and confirm():
-                status.set("正在验证你选择的文件…")
-                run(verify_import, profile, Path(selected))
 
-        button(row(), "高级选项 · 为下载器选择已有文件", choose)
+            def choose():
+                selected = filedialog.askopenfilename(
+                    parent=win,
+                    initialdir=str(downloads()),
+                    title="选择已导出的 YouTube 站点文件",
+                    filetypes=[("Netscape", "*.txt *.cookies"), ("所有文件", "*.*")],
+                )
+                if selected and confirm():
+                    status.set("正在验证你选择的文件…")
+                    run(verify_import, profile, Path(selected))
+
+            button(row(), "高级选项 · 为下载器选择已有文件", choose)
     else:
         image = text("")
 
@@ -254,8 +370,8 @@ def guided_login(site, profile):
     status_label = text("", True, "#006859", 12)
     status_label.configure(textvariable=status, wraplength=550)
     status_label.pack_configure(pady=(10, 16))
-    if site == "youtube":
-        status.set("先点绿色按钮。已登录过的账号也可以重新验证。")
+    if site != "bilibili":
+        status.set("关闭向导可跳过这一站。")
     due = 0
 
     def poll():
@@ -265,7 +381,7 @@ def guided_login(site, profile):
         if not messages.empty():
             reply = messages.get()
             if reply.get("checking"):
-                status.set("正在向 YouTube 确认登录状态…")
+                status.set(f"正在向{title}确认登录状态…")
                 win.after(250, poll)
                 return
             busy = False
@@ -280,10 +396,19 @@ def guided_login(site, profile):
                         if reply.get("method") == "chrome"
                         else "下载器登录已验证，请保管好原文件。"
                     )
-                    if site == "youtube"
+                    if site != "bilibili"
                     else "扫码登录成功，已在本机确认。"
                 )
-                win.after(3500, finish)
+                if site == "youtube-downloader":
+                    output["staging_removed"] = reply.get("staging_removed", False)
+                    status.set(
+                        "验证通过。"
+                        + ("已清理临时文件。" if output["staging_removed"] else "请保管好文件原件。")
+                        + "请移除扩展并关掉专用 Chrome。"
+                    )
+                    win.after(12000, finish)
+                else:
+                    win.after(3500, finish)
                 return
             if site == "bilibili" and reply.get("status") in {"waiting_scan", "waiting", "scanned"}:
                 if reply.get("qr_image_path"):
@@ -304,8 +429,10 @@ def guided_login(site, profile):
                     image.configure(image="")
                 status.set(
                     reply.get("error", "二维码失效，请刷新后再试。")
-                    + (" 可点「登录 YouTube」重试。" if site == "youtube" else "")
+                    + (f" 可点「登录 {title}」重新确认。" if site != "bilibili" else "")
                 )
+                if site == "youtube-downloader":
+                    status.set(reply.get("error", "请检查文件和登录状态。"))
                 for b in controls:
                     b.configure(state="normal")
         win.after(250, poll)

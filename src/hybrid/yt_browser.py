@@ -1,4 +1,4 @@
-"""Launch a dedicated, user-controlled Chrome profile for YouTube."""
+"""Dedicated, user-controlled Chrome profiles. Browser sessions stay separate per site."""
 
 import json
 import os
@@ -11,16 +11,35 @@ from .base import MESSAGES, NODE, Failure, binary, child_env, inside, invoke, pa
 from .model import Result, page, video_info
 
 SIGN_IN = "https://www.youtube.com/signin?next=%2F"
+SITES = {
+    "youtube": SIGN_IN,
+    "zhihu": "https://www.zhihu.com/signin",
+    "tieba": "https://tieba.baidu.com/",
+    "quora": "https://www.quora.com/",
+}
 
 
-def browser_home(profile):
+def browser_home(profile, site="youtube"):
+    require(site in SITES)
     base = paths(profile)[0]
-    return base / "youtube-chrome"
+    return base / f"{site}-chrome"
 
 
-def start_chrome(profile):
+DOWNLOAD_PAGES = {
+    "store": "https://chromewebstore.google.com/detail/get-cookiestxt-locally/cclelndahbckbenkjhflpdbgdldlbecc",
+    "youtube": "https://www.youtube.com/robots.txt",
+    "extensions": "chrome://extensions/",
+}
+
+
+def start_chrome(profile, site="youtube", *, download_page=None):
     require(os.name == "nt", "此登录入口当前支持 Windows。")
-    home = browser_home(profile)
+    home = browser_home(profile, site)
+    if download_page is not None:
+        require(
+            site == "youtube" and connected(profile) and download_page in DOWNLOAD_PAGES,
+            "请先连接 YouTube 专用窗口。",
+        )
     require(home.resolve() == home.absolute() and not home.is_junction(), "专用窗口需要独立的本机目录。")
     require(not home.exists() or (home / ".hybrid-browser").is_file(), "请选择新的本机账号别名。")
     for variable in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA"):
@@ -31,7 +50,8 @@ def start_chrome(profile):
         if exe.is_file():
             home.mkdir(mode=0o700, parents=True, exist_ok=True)
             (home / ".hybrid-browser").touch(exist_ok=True)
-            binding(profile).unlink(missing_ok=True)
+            if download_page is None:
+                binding(profile, site).unlink(missing_ok=True)
             return subprocess.Popen(
                 [
                     str(exe),
@@ -42,7 +62,7 @@ def start_chrome(profile):
                     "--disable-background-mode",
                     "--mute-audio",
                     "--new-window",
-                    SIGN_IN,
+                    SITES[site] if download_page is None else DOWNLOAD_PAGES[download_page],
                 ],
                 env=chrome_env(profile),
                 stdin=subprocess.DEVNULL,
@@ -52,12 +72,12 @@ def start_chrome(profile):
     raise Failure("not_installed", "未找到 Chrome。请先安装 Google Chrome，或选择已有的 YouTube 文件。")
 
 
-def binding(profile):
-    return browser_home(profile) / ".hybrid-authorized"
+def binding(profile, site="youtube"):
+    return browser_home(profile, site) / ".hybrid-authorized"
 
 
-def connected(profile):
-    return binding(profile).is_file()
+def connected(profile, site="youtube"):
+    return binding(profile, site).is_file()
 
 
 def chrome_env(profile):
@@ -88,19 +108,26 @@ def chrome_env(profile):
     return env
 
 
-def run_chrome(profile, action, **params):
-    require(action in ("verify", "search", "info", "frames"))
-    home = browser_home(profile)
-    if not (home / ".hybrid-browser").is_file() or (action != "verify" and not connected(profile)):
-        raise Failure("not_installed", "请先在 YouTube 登录向导里连接 Chrome。")
+def run_chrome(profile, action, *, site="youtube", **params):
+    require(
+        action
+        in (
+            ("verify", "search", "info", "frames")
+            if site == "youtube"
+            else ("verify", "read", "search", "comments")
+        )
+    )
+    home = browser_home(profile, site)
+    if not (home / ".hybrid-browser").is_file() or (action != "verify" and not connected(profile, site)):
+        raise Failure("not_installed", f"请先在本机登录 {site}。")
     require(home.resolve() == home.absolute() and not home.is_junction())
-    with FileLock(str(home.parent / "youtube.lock"), timeout=10):
+    with FileLock(str(home.parent / f"{site}.lock"), timeout=10):
         result = invoke(
-            [binary("node"), NODE.parent / "youtube.mjs"],
+            [binary("node"), NODE.parent / ("youtube.mjs" if site == "youtube" else "community.mjs")],
             profile,
             timeout=135,
             env=chrome_env(profile),
-            stdin=json.dumps({"profile": profile, "action": action, **params}),
+            stdin=json.dumps({"profile": profile, "site": site, "action": action, **params}),
         )
     if error := result.get("failure"):
         if error == "busy":
@@ -109,12 +136,46 @@ def run_chrome(profile, action, **params):
     return result
 
 
-def verify_chrome(profile):
-    result = run_chrome(profile, "verify")
+def verify_chrome(profile, site="youtube", *, interactive=False):
+    result = run_chrome(profile, "verify", site=site, interactive=interactive)
     if result.get("authenticated") is not True:
-        raise Failure("login_required", "未确认登录。请登录 YouTube，看到右上角头像后再关窗。")
-    binding(profile).touch()
+        raise Failure("login_required", f"未确认登录。请登录 {site}，看到账号头像后再关窗。")
+    binding(profile, site).touch()
     return {"status": "authenticated", "authenticated": True, "method": "chrome"}
+
+
+class CommunityChrome:
+    name = "community-chrome"
+    capabilities = {
+        ("zhihu", "read"),
+        ("zhihu", "search"),
+        ("zhihu", "comments"),
+        ("tieba", "search"),
+        ("tieba", "read"),
+        ("tieba", "comments"),
+        ("quora", "search"),
+        ("quora", "read"),
+    }
+
+    def run(self, r, directory):
+        o = r.options
+        require(o["page"] == 1, "网页登录通道只读取当前页。")
+        if r.operation == "comments" and r.site == "zhihu":
+            require("/answer/" in r.source.url, "请提供具体的回答链接。")
+        data = run_chrome(
+            r.profile,
+            r.operation,
+            site=r.site,
+            id=r.source.id,
+            limit=o["limit"],
+            target=r.source.url,
+            images=o["images"],
+        )
+        if not isinstance(data.get("items"), list) or not data["items"]:
+            raise Failure("invalid_response")
+        out = page(data["items"][: o["limit"]], mode="partial", title=data.get("title"))
+        out.coverage.update(full_requested=o["full"], rendered_page=True)
+        return out
 
 
 class YouTubeChrome:

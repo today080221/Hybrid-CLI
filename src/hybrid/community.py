@@ -1,10 +1,12 @@
 """Only read operations are mapped. No passthrough for provider command lines."""
 
 import json
+import re
+from html.parser import HTMLParser
 from pathlib import Path
 
 from .accounts import alias, state
-from .base import NODE, Failure, binary, invoke, proxy, require, settings
+from .base import NODE, ROOT, Failure, binary, invoke, proxy, require, settings
 from .model import page
 
 
@@ -174,6 +176,44 @@ class OpenCLI:
         return page(items)
 
 
+class _SearchItems(HTMLParser):
+    """Official MCP also returns tagged text. Only retain concrete search hits."""
+
+    def __init__(self):
+        super().__init__()
+        self.items = []
+        self.row = None
+        self.text = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag != "search_item":
+            return
+        row = dict(attrs)
+        link = (row.get("url") or "").partition("?")[0].partition("#")[0].rstrip("/")
+        self.row = None
+        self.text = []
+        if re.fullmatch(
+            r"https://(?:(?:www\.)?zhihu\.com/(?:question/\d+(?:/answer/\d+)?|answer/\d+)|zhuanlan\.zhihu\.com/p/\d+)",
+            link,
+        ):
+            self.row = {
+                "title": row.get("title"),
+                "url": link,
+                "author": row.get("author_name"),
+                "type": row.get("content_type"),
+            }
+
+    def handle_data(self, data):
+        if self.row is not None:
+            self.text.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == "search_item" and self.row is not None:
+            self.items.append({**self.row, "content": "".join(self.text).strip()[:16000]})
+            self.row = None
+            self.text = []
+
+
 class Zhihu:
     name = "zhihu-mcp"
     capabilities = {("zhihu", "search")}
@@ -190,6 +230,8 @@ class Zhihu:
                 "-NoProfile",
                 "-NonInteractive",
                 "-File",
+                ROOT / "integrations" / "zhihu" / "search.ps1",
+                "-Adapter",
                 script,
                 "-Server",
                 "zhihu_search",
@@ -205,6 +247,14 @@ class Zhihu:
             if block.get("type") != "text":
                 continue
             body = block["text"]
+            if "<zhihu_search" in body or "<search_item" in body:
+                parsed = _SearchItems()
+                parsed.feed(body)
+                parsed.close()
+                if "<search_item" in body and not parsed.items:
+                    raise Failure("invalid_response")
+                items.extend(parsed.items)
+                continue
             try:
                 obj = json.loads(body)
             except ValueError:

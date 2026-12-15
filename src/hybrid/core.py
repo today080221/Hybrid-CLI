@@ -9,7 +9,7 @@ from pathlib import Path
 from .base import RETRY, Failure, clean, require, settings, translate_errors
 from .model import Provider, Request, Result, Source
 from .store import Store
-from .yt_browser import YouTubeChrome, connected
+from .yt_browser import CommunityChrome, YouTubeChrome, connected
 
 
 def builtin():
@@ -28,6 +28,7 @@ def builtin():
         Zhihu(),
         Quora(),
         YouTubeChrome(),
+        CommunityChrome(),
     ]
 
 
@@ -59,6 +60,11 @@ class Client:
 
     def _route(self, r, preferred=None):
         names = self.routes.get(r.site, {}).get(r.operation, [])
+        if "community-chrome" in names and not preferred:
+            if connected(r.profile, r.site):
+                names = ["community-chrome"]
+            else:
+                names = [n for n in names if n != "community-chrome"]
         if r.site == "youtube" and "youtube-chrome" in names and not preferred:
             # Bind the selected account explicitly. Do not silently switch identities.
             names = (

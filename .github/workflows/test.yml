@@ -28,6 +28,7 @@ jobs:
         run: |
           sh hybrid doctor
           node --check integrations/node/youtube.mjs
+          node --check integrations/node/community.mjs
           .runtime/envs/core/bin/ruff check src scripts tests
           .runtime/envs/core/bin/ruff format --check src scripts tests
           .runtime/envs/core/bin/python -I -B -m unittest discover -s tests -v

@@ -17,7 +17,7 @@ tool_timeout_sec = 180
 | MCP 工具 | CLI | 说明 |
 | --- | --- | --- |
 | hybrid_capabilities | providers list、doctor | 本地依赖和路由 |
-| hybrid_auth | auth status / verify | 默认只读本机状态。传入 `verify` 为 `bilibili` 或 `youtube` 时联网验证 |
+| hybrid_auth | auth status / verify | 默认只读本机状态。`verify` 可指定 `bilibili`、`youtube`、`youtube-downloader`、`zhihu`、`tieba`、`quora` 做授权验证 |
 | hybrid_read | read | 读取帖子、问题或视频信息 |
 | hybrid_search | search | 多站结果分别报告 |
 | hybrid_comments | comments | 分页及覆盖情况 |

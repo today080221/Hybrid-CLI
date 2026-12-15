@@ -24,7 +24,7 @@ from .base import (
     settings,
     translate_errors,
 )
-from .yt_browser import binding, connected, run_chrome
+from .yt_browser import binding, browser_home, connected, run_chrome
 
 
 def reader_config(profile):
@@ -92,8 +92,12 @@ def status(profile):
         for s in ("bilibili", "youtube", "quora", "tieba")
     } | {"opencli": "bound_unverified" if alias(profile) else "not_bound"}
     out["youtube_downloader"] = out["youtube"]
-    if connected(profile):
-        out["youtube"] = "browser_stored_unverified"
+    out["zhihu"] = "absent"
+    for site in ("youtube", "zhihu", "quora", "tieba"):
+        if connected(profile, site):
+            out[site] = "browser_stored_unverified"
+        elif out[site] == "absent" and (browser_home(profile, site) / ".hybrid-browser").is_file():
+            out[site] = "browser_profile_only"
     return out
 
 
@@ -196,7 +200,32 @@ def youtube_session(profile):
 def auth(action, site, profile, *, file=None):
     if action in ("list", "status") and not site:
         return {"profile": profile, "accounts": status(profile)}
-    require(site in ("bilibili", "youtube", "tieba", "quora"))
+    if site == "youtube-downloader":
+        if action == "status":
+            return {"site": site, "profile": profile, "status": status(profile)["youtube_downloader"]}
+        if action == "login":
+            require(file, "请选择本机授权文件或使用 --guided。")
+            from .login_ui import verify_import
+
+            return {"site": site, "profile": profile, **verify_import(profile, Path(file))}
+        if action == "verify":
+            from .login_ui import signed_in
+
+            with youtube_session(profile) as src:
+                if src is None or not signed_in(src.read_bytes()):
+                    raise Failure("login_required")
+            return {
+                "site": site,
+                "profile": profile,
+                "authenticated": True,
+                "status": "authenticated",
+                "method": "file",
+            }
+        if action == "logout":
+            state(profile, "youtube").unlink(missing_ok=True)
+            return {"site": site, "status": "local_copy_removed"}
+        raise Failure("unsupported")
+    require(site in ("bilibili", "youtube", "tieba", "quora", "zhihu"))
     target = state(profile, site)
     if action == "status":
         return {"site": site, "profile": profile, "status": status(profile)[site]}
@@ -205,8 +234,8 @@ def auth(action, site, profile, *, file=None):
             if site == "bilibili" and target.is_file():
                 result = reader(profile, "login", "status")
                 method = "reader"
-            elif site == "youtube" and connected(profile):
-                result = run_chrome(profile, "verify")
+            elif site in ("youtube", "zhihu", "quora", "tieba") and connected(profile, site):
+                result = run_chrome(profile, "verify", site=site)
                 method = "chrome"
             elif site == "youtube" and target.is_file():
                 from .login_ui import signed_in
@@ -214,7 +243,12 @@ def auth(action, site, profile, *, file=None):
                 with youtube_session(profile) as src:
                     result = {"authenticated": signed_in(src.read_bytes())}
                 method = "file"
-            elif site in ("youtube", "bilibili"):
+            elif (
+                site in ("zhihu", "quora", "tieba")
+                and (browser_home(profile, site) / ".hybrid-browser").is_file()
+            ):
+                raise Failure("interaction_required", "专用窗口已创建，仍需在本机完成验证。")
+            elif site in ("youtube", "bilibili", "zhihu") or not target.is_file():
                 raise Failure("login_required")
             else:
                 raise Failure("unsupported")
@@ -295,10 +329,11 @@ def auth(action, site, profile, *, file=None):
         if proc.poll() is None:
             proc.terminate()
         raise Failure("unavailable")
-    if action == "logout" and site in ("youtube", "quora", "tieba"):
-        target.unlink(missing_ok=True)
-        if site == "youtube" and connected(profile):
-            binding(profile).unlink(missing_ok=True)
+    if action == "logout" and site in ("youtube", "quora", "tieba", "zhihu"):
+        if target is not None:
+            target.unlink(missing_ok=True)
+        if connected(profile, site):
+            binding(profile, site).unlink(missing_ok=True)
             return {"site": site, "status": "disconnected", "browser_session_retained": True}
         return {"site": site, "status": "local_copy_removed"}
     if site == "youtube" and action == "login":

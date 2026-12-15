@@ -10,6 +10,12 @@
 - 删除本地登录文件不会撤销站点上的会话。需要撤销时使用站点的设备管理，同时处理第三方浏览器配置和缓存。
 - MCP 对外只提供授权状态查询。登录从 CLI 发起。不要向聊天、Issue、脚本参数、版本库或远程服务粘贴原始凭据。
 
+## 一次连接多个站点
+
+Windows 本地部署后可执行 `.\hybrid.cmd auth login all --guided`。向导依次处理 B 站、YouTube、知乎、贴吧、Quora。已连接的会话优先验证。遇到非登录原因的错误时保留原状态并继续下一站。每个站点使用独立的本机目录。关掉向导可跳过当前站点，汇总中会显示未完成项。全部站点指这五个网页入口，YouTube 下载器的单独授权由本人按需选择。
+
+`browser_profile_only` 表示创建过专用窗口，但未通过网站检查或已解除绑定。`browser_stored_unverified` 表示此前通过过验证，当前仍需在线核对。对知乎、贴吧和 Quora，可执行 `auth verify <站点> --guided` 在专用窗口查看网站是否要求人工操作。只有页面提供了明确的登录标志才会绑定。网页端要求验证或返回 403 时，保留原目录并如实报告。登录过与后台可读需要分别确认。
+
 ## Bilibili
 
 桌面上运行 `.\hybrid.cmd auth login bilibili --guided`。在本机窗口扫码，手机确认后自动验证。`.\hybrid.cmd auth verify bilibili` 用于后续在线检查，只返回状态。登录后的默认搜索由 Video Reader 处理。无桌面时可分步执行下面的命令，二维码也只在本机查看。
@@ -34,7 +40,9 @@ Windows 安装了 Chrome 时，先用这条命令。
 
 - 专用浏览器资料放在 `.codex/private/accounts/<profile>/youtube-chrome`，包含 Google 网站会话。后续调用用同一个独立目录，检查 YouTube 登录状态，支持搜索、元信息、按时间取画面和分镜。网页访问可能进入账号历史。既有 Chrome 资料不参与。
 - `auth status` 只检查文件。用 `auth verify youtube` 进行联网验证。连接浏览器时优先验证浏览器，`youtube_downloader` 单独报告文件状态。
-- 文件下载、字幕导出和基于下载的截片独立走 yt-dlp。专用窗口不会把登录凭据复制到下载器。公开下载仍可能遇到平台验证。只有需要且已有 YouTube 专用 Netscape 文件时，才用高级选项或下面的命令。拒绝混合多个站点的文件。自动化访问存在账号限制风险，参考 [yt-dlp 账号使用说明](https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies)。
+- 文件下载、字幕导出和基于下载的截片独立走 yt-dlp。专用窗口不会把登录凭据复制到下载器。公开下载仍可能遇到平台验证。下载器需要单独授权时可打开下面的本机向导。拒绝混合多个站点的文件。自动化访问存在账号限制风险，参考 [yt-dlp 账号使用说明](https://github.com/yt-dlp/yt-dlp/wiki/Extractors#exporting-youtube-cookies)。
+- `auth login youtube-downloader --guided` 可选择本人已有的站点文件，或在 Hybrid 专用 Chrome 查看 [yt-dlp 文档](https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp)列出的可选工具。需要本人确认第三方扩展的访问权限。向导只复制本地保存路径。使用指定临时位置并选择「验证并清理临时文件」时，验证成功且 Windows 加密副本写入后才移除本次临时明文。手动选取的原件会保留。使用后可移除扩展。切勿导出所有站点或将文件交给其他人。
+- `auth verify youtube-downloader` 单独核实下载器授权。使用 `auth logout youtube-downloader` 可单独移除下载器副本。网页会话保留。网站可随时使授权失效，失效后再按需处理。
 - `auth logout youtube` 会断开浏览器绑定并移除本工具导入的加密副本。Chrome 内的登录状态和文件原件仍保留。如需真正撤销会话，请在 Google 账号的设备管理中操作。
 
 ```powershell
@@ -45,6 +53,8 @@ Windows 安装了 Chrome 时，先用这条命令。
 导入使用当前 Windows 用户的 DPAPI 加密本地副本，使用时在私有目录内临时解密供 yt-dlp 读取。源文件由你保管。Linux 与 macOS 暂时仅支持匿名 YouTube 请求。不要将此配置当作永久登录。
 
 ## 贴吧
+
+Windows 可用 `.\hybrid.cmd auth login tieba --guided`，在专用 Chrome 登录百度。支持搜索和读取页面上已经渲染的楼层与回复。检查 `coverage`，此通道不会声称读取全帖。
 
 可选的扫码登录需要上游适配器依赖的 Chromium Headless Shell。
 
@@ -58,9 +68,13 @@ Windows 安装了 Chrome 时，先用这条命令。
 
 ## Quora
 
-使用独立安装的 [Quora MCP](https://github.com/cotlet-connect/quora-mcp) 完成用户授权。将它的 `QUORA_MCP_HOME` 指向仓库下 `.codex/private/accounts/research/quora` 的绝对路径。使用上游 CLI 的 `connect` 在本机连接本人专用的 Quora 会话。Windows 入口为 `.runtime/envs/quora/Scripts/quora-mcp.exe`。Hybrid 调用时强制启用 `--read-only`，只请求搜索和问题读取。查询具体回答时只会在返回的热门回答中匹配完整链接。
+Windows 可用 `.\hybrid.cmd auth login quora --guided` 尝试专用窗口。网站有时会允许手动登录，但拒绝后台访问。此时保留登录目录，检查结果单独显示。
+
+也可以使用独立安装的 [Quora MCP](https://github.com/cotlet-connect/quora-mcp) 完成用户授权。将它的 `QUORA_MCP_HOME` 指向仓库下 `.codex/private/accounts/research/quora` 的绝对路径。使用上游 CLI 的 `connect` 在本机连接本人专用的 Quora 会话。Windows 入口为 `.runtime/envs/quora/Scripts/quora-mcp.exe`。Hybrid 调用时强制启用 `--read-only`，只请求搜索和问题读取。查询具体回答时只会在返回的热门回答中匹配完整链接。
 
 ## 知乎与 OpenCLI
+
+Windows 可用 `.\hybrid.cmd auth login zhihu --guided` 为允许访问的问题和回答绑定网页会话。已接入的知乎官方搜索不需要再次进行网页登录。搜索结果可能只有摘要，回答原文和评论需要另外验证。
 
 如有官方知乎搜索 MCP 的本地 PowerShell 调用器，在 `hybrid.local.toml` 的 `[tools]` 下设置 `zhihu_mcp_script`。脚本接受 `-Server zhihu_search -Query ... -Count ...`，输出 MCP result 的 JSON。脚本自行管理凭据。该通道仅支持默认配置。请勿把授权头写入项目配置。
 

@@ -8,6 +8,8 @@ Start with the user's goal and the permissions of the local host. Reuse a stable
 
 On Windows run `.\setup.ps1 --codex` to install, test and register the current user's Codex server. On Linux and macOS use `python3 -B scripts/setup.py --codex`. Replace `--codex` with `--agent` to print a portable MCP entry without modifying the host. `--verify-only` skips installation. An existing different or disabled entry is preserved. Confirm `ok`, `tools` and `sample_images` in the final JSON line. Call `hybrid_capabilities` in the host when available.
 
+With permission to connect all sites, run `.\hybrid.cmd auth login all --guided` on Windows. The optional YouTube downloader has its own `auth login youtube-downloader --guided` and `auth verify youtube-downloader` commands. Never send session files through chat. Browser authorization can succeed even when the site denies background reads.
+
 For authorized Windows sign-in, open `.\hybrid.cmd auth login bilibili --guided` or `.\hybrid.cmd auth login youtube --guided` one at a time. The user confirms the Bilibili QR or signs in through a dedicated Chrome window and closes it. Recheck with `auth verify` and the site name. YouTube browser playback frames, search and metadata use that browser session. The downloader has a separate authorization scope. Report capabilities independently.
 
 ## Install

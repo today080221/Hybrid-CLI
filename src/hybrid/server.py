@@ -69,7 +69,7 @@ def hybrid_capabilities() -> dict:
 
 @server.tool()
 def hybrid_auth(profile: str = "default", verify: str | None = None) -> dict:
-    """List stored sessions locally. Pass verify='bilibili' or 'youtube' for an explicit live check."""
+    """List stored sessions locally. Pass a site name in verify for an explicit live sign-in check."""
     try:
         profile = profile_name(profile)
         if verify is None:
