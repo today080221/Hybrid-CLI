@@ -17,6 +17,8 @@ frames = ["ffmpeg", "reader"]
 
 本地解码由 `sites.local` 选择。通常给远程 URL 取帧时先选择该站的下载器，再用本地解码器。已连接的 YouTube 专用 Chrome 可以直接从网页播放器取帧，遇到验证或会话过期时停止。需要本地解码时显式指定下载器或本地解码器。CLI 支持分别指定 `--download-provider` 和 `--provider`。如果明确指定某个 Provider，失败时不会换用其他实现。
 
+抖音使用单独的 `[sites.douyin]` 路由，可分别替换 `info`、`frames` 和 `storyboard`。仅提供画面且没有 `download` 路由的站点直接处理抽帧和故事板。后者通过 `request.sample(duration)` 取得取帧请求与实际间隔，返回值在 `coverage.effective_interval` 中报告间隔。请求地址由本机归一化。只可获取编号完全匹配的公开条目，逐跳校验媒体地址，避免把临时地址传入子进程、日志、返回值或缓存。测试见 [Douyin](../tests/test_douyin.py)。
+
 ## 最小的第三方或自研实现
 
 下面的测试替身演示如何注入新实现。替换 `run` 中的逻辑即可对接自己的数据源。产物类操作必须把文件写到传入的临时目录，返回绝对路径。读取类操作收到的目录为 None。

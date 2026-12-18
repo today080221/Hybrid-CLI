@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Protocol
 from urllib.parse import parse_qs, quote, unquote, urlsplit
@@ -35,6 +35,11 @@ def resolve(value: str, *, _short=True) -> Source:
             "youtube.com/",
             "www.youtube.com/",
             "youtu.be/",
+            "douyin.com/",
+            "www.douyin.com/",
+            "m.douyin.com/",
+            "www.iesdouyin.com/",
+            "iesdouyin.com/",
             "tieba.baidu.com/",
             "www.zhihu.com/",
             "www.quora.com/",
@@ -86,6 +91,20 @@ def resolve(value: str, *, _short=True) -> Source:
         )
         require(re.fullmatch(r"[\w-]{11}", vid, re.ASCII))
         return Source("youtube", vid, "https://www.youtube.com/watch?v=" + vid)
+    if host in ("douyin.com", "www.douyin.com", "m.douyin.com", "www.iesdouyin.com", "iesdouyin.com"):
+        # Parse the copied address locally. Never fetch a profile, history or a caller's query.
+        modal = parse_qs(u.query.replace("&amp;", "&"), keep_blank_values=True).get("modal_id", [])
+        if path == "/user/self":
+            require(
+                len(modal) == 1 and re.fullmatch(r"[1-9][0-9]{0,19}", modal[0]),
+                "请提供带唯一 modal_id 的抖音链接或公开视频链接。",
+            )
+            video_id = modal[0]
+        else:
+            match = re.fullmatch(r"/(?:share/)?video/([1-9][0-9]{0,19})", path)
+            require(match and (not modal or modal == [match[1]]), "抖音视频编号缺失或有冲突。")
+            video_id = match[1]
+        return Source("douyin", video_id, "https://www.douyin.com/video/" + video_id)
     if host in ("tieba.baidu.com", "tieba.baidu.cn"):
         m = re.fullmatch(r"/p/([1-9]\d{0,18})", path)
         require(m)
@@ -145,7 +164,7 @@ class Request:
             source = Source(site, src.strip(), "")
         else:
             source = resolve(src)
-        if op == "read" and source.site in ("local", "bilibili", "youtube"):
+        if op == "read" and source.site in ("local", "bilibili", "youtube", "douyin"):
             op = "info"
         require(
             op
@@ -200,6 +219,21 @@ class Request:
         if op in ("frames", "storyboard"):
             o["video_only"] = True
         return cls(op, source, profile, o)
+
+    def sample(self, duration):
+        """Plan the same bounded, end-exclusive storyboard for any media provider."""
+        require(duration, "此视频没有可用于采样的固定时长。")
+        o = self.options
+        end = min(duration, o.get("end", duration))
+        require(end > o["start"])
+        step = max(o["interval"], (end - o["start"]) / 24)
+        times = []
+        for i in range(24):
+            t = round(o["start"] + i * step, 6)
+            if t >= end:
+                break
+            times.append(t)
+        return replace(self, operation="frames", options={**o, "at": times}), step
 
 
 @dataclass

@@ -64,17 +64,17 @@ macOS 与 Linux 使用 `python3 -B scripts/setup.py` 和 `sh hybrid doctor`。�
 
 ## 视频和网页
 
-以下链接和编号用作占位。请替换为可以合法访问和处理的资料。
+以下链接和编号用作占位。请替换为可以合法访问和处理的资料。PowerShell 里使用 `hybrid.ps1` 并给完整链接加引号，避免 `cmd.exe` 把 `&` 后的查询参数当作新命令。
 
 ```powershell
-.\hybrid.cmd info "https://www.bilibili.com/video/<BV号>/?p=2"
-.\hybrid.cmd download "<视频链接>" --quality 720p --video-only --save
-.\hybrid.cmd video frames "<视频链接>" --at 00:24,01:46,01:56 --width 1280
-.\hybrid.cmd video subtitles "<视频链接>" --language auto
-.\hybrid.cmd comments "<视频链接>" --limit 10
-.\hybrid.cmd read "https://tieba.baidu.com/p/<帖子编号>" --full --images
-.\hybrid.cmd search "游戏场景布光" --sites bilibili,youtube,zhihu
-.\hybrid.cmd library
+.\hybrid.ps1 info "https://www.bilibili.com/video/<BV号>/?p=2"
+.\hybrid.ps1 download "<视频链接>" --quality 720p --video-only --save
+.\hybrid.ps1 video frames "<视频链接>" --at '00:24,01:46,01:56' --width 1280
+.\hybrid.ps1 video subtitles "<视频链接>" --language auto
+.\hybrid.ps1 comments "<视频链接>" --limit 10
+.\hybrid.ps1 read "https://tieba.baidu.com/p/<帖子编号>" --full --images
+.\hybrid.ps1 search "游戏场景布光" --sites 'bilibili,youtube,zhihu'
+.\hybrid.ps1 library
 ```
 
 | 来源 | 可用操作 | 注意事项 |
@@ -82,16 +82,30 @@ macOS 与 Linux 使用 `python3 -B scripts/setup.py` 和 `sh hybrid doctor`。�
 | 本地媒体 | 元信息、抽帧、区间截取、已有文字字幕 | FFmpeg 默认处理，Video Reader 可替换取帧和截片 |
 | Bilibili | BV、分 P、短链、搜索、评论、预览、下载、字幕 | 预览依赖独立扫码登录。公开访问可能被要求验证 |
 | YouTube | 视频、短链、搜索、下载、字幕、评论 | 独立 Chrome 会话可用于搜索、视频信息和播放器截图。文件下载走 yt-dlp，评论走可选 OpenCLI |
+| 抖音 | 公开单条视频的元数据、静音抽帧和故事板 | 无需登录。可粘贴带 `modal_id` 的链接，只提取该视频编号。暂不支持下载、剪辑、短链和私密内容 |
 | 知乎 | 搜索、问题、回答、回答评论 | 搜索优先接已有官方 MCP 调用脚本。独立 Chrome 或 OpenCLI 可读取站点允许的页面 |
 | Quora | 问题搜索、热门回答 | 独立 Chrome 需要通过站点验证。Quora MCP 最多请求前 20 条回答 |
 | 贴吧 | 搜索、按楼层读取、楼中楼与配图 | 专用 Chrome 只读已渲染部分。dsh 适配器可请求全读，需检查截断 |
 
 `--quality` 表示高度上限。下载、截片默认保留可用音轨，视觉任务可显式使用 `--video-only`。命令不会启动播放器。字幕仅来自已有轨道。未配置云端模型，安装和读取均不需要模型 API Key。
 
+### 抖音公开视频
+
+Agent 收到 `/video/<编号>`、`/share/video/<编号>/` 或 `/user/self?…&modal_id=<编号>` 链接时，可直接将原链接交给 `hybrid_info`。用 `hybrid_storyboard` 看时间分布，再用 `hybrid_video_frames` 细看指定秒数。无需登录、导出 Cookie 或先调用下载工具。若工具仍报 `unsupported`，请检查 `hybrid_capabilities` 的 `routes.douyin`，更新代码后重启仍加载旧版本的 MCP 进程。
+
+```powershell
+$url = 'https://www.douyin.com/user/self?from_tab_name=main&modal_id=<视频编号>&showTab=record'
+.\hybrid.ps1 info $url
+.\hybrid.ps1 video storyboard $url --interval 10 --width 640
+.\hybrid.ps1 video frames $url --at '0.5,00:05.2' --width 960
+```
+
+工具只请求对应编号的公开分享页和该条视频的媒体，不打开个人主页或历史记录。后台任务与缓存使用标准视频地址。抽帧按分享页提供的 MP4 版本执行，用 `--width` 控制输出宽度。媒体临时文件位于项目内，单次上限为 512 MiB 和缓存预算中的较小值，操作结束后删除。只缓存静态图片。故事板最多 24 张，MCP 单次最多内嵌 8 张，检查 `inline_images` 和 `coverage` 后再说明看到了哪些部分。
+
 ### 大任务和缓存
 
 ```powershell
-.\hybrid.cmd video frames "<视频链接>" --at 45,60 --background
+.\hybrid.ps1 video frames "<视频链接>" --at '45,60' --background
 .\hybrid.cmd job
 .\hybrid.cmd job <任务编号>
 ```

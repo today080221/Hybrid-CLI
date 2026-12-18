@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 RUNTIME = ROOT / ".runtime"
 PRIVATE = ROOT / ".codex" / "private"
 NODE = ROOT / "integrations" / "node" / "node_modules"
-SITES = ("bilibili", "youtube", "tieba", "zhihu", "quora", "local")
+SITES = ("bilibili", "youtube", "douyin", "tieba", "zhihu", "quora", "local")
 FORMATS = {".mp4", ".mov", ".webm", ".mkv", ".m4v", ".avi", ".flv", ".ts"}
 RETRY = {"not_installed", "unavailable", "invalid_response", "unsupported"}
 # Never forward downloader diagnostics, signed URLs or environment strings to the caller.

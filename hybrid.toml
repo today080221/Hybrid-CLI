@@ -18,6 +18,11 @@ subtitles = ["ytdlp"]
 search = ["youtube-chrome", "ytdlp", "opencli"]
 comments = ["opencli"]
 
+[sites.douyin]
+info = ["douyin-public"]
+frames = ["douyin-public"]
+storyboard = ["douyin-public"]
+
 [sites.local]
 info = ["ffmpeg"]
 frames = ["ffmpeg", "reader"]

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import math
 from dataclasses import replace
 from pathlib import Path
 
@@ -14,6 +13,7 @@ from .yt_browser import CommunityChrome, YouTubeChrome, connected
 
 def builtin():
     from .community import OpenCLI, Quora, Tieba, Zhihu
+    from .douyin import DouyinPublic
     from .download import YtDlp
     from .media import FFmpeg, Reader
     from .public import BiliPublic
@@ -23,6 +23,7 @@ def builtin():
         Reader(),
         YtDlp(),
         BiliPublic(),
+        DouyinPublic(),
         Tieba(),
         OpenCLI(),
         Zhihu(),
@@ -80,7 +81,14 @@ class Client:
             p = self.adapters[name]
             try:
                 with translate_errors():
-                    if r.operation in ("download", "frames", "clip", "subtitles", "preview"):
+                    if r.operation in (
+                        "download",
+                        "frames",
+                        "storyboard",
+                        "clip",
+                        "subtitles",
+                        "preview",
+                    ):
                         res, hit = self.store.artifact(r, p)
                     else:
                         res, hit = p.run(r, None), False
@@ -103,7 +111,16 @@ class Client:
             r = Request.make(operation, source, profile, **options)
             src = r.source
             extra = {}
-            if operation in ("clip", "frames", "storyboard"):
+            routes = self.routes.get(r.site, {})
+            # A visual-only site can handle the whole operation in one request.
+            if (
+                r.site != "local"
+                and "download" not in routes
+                and operation in ("frames", "storyboard", "clip")
+            ):
+                if download_provider or not routes.get(operation):
+                    raise Failure("unsupported")
+            elif operation in ("clip", "frames", "storyboard"):
                 browser_frames = (
                     r.site == "youtube"
                     and operation in ("frames", "storyboard")
@@ -136,17 +153,10 @@ class Client:
                     info = self._route(
                         replace(r, operation="info"), "youtube-chrome" if browser_frames else None
                     )["data"]
-                    require(info.get("duration"), "此视频没有可用于采样的固定时长。")
-                    o = r.options
-                    end = min(info["duration"], o.get("end", info["duration"]))
-                    require(end > o["start"])
-                    n = math.ceil((end - o["start"]) / o["interval"])
-                    count = min(n, 24)
-                    step = o["interval"] if n <= 24 else (end - o["start"]) / 24
-                    times = [round(o["start"] + i * step, 6) for i in range(count)]
-                    r = replace(r, operation="frames", options={**o, "at": times})
-                    extra.update(effective_interval=step)
+                    r, extra["effective_interval"] = r.sample(info.get("duration"))
             out = self._route(r, provider)
+            if r.operation == "storyboard":
+                extra["effective_interval"] = out["coverage"]["effective_interval"]
             return clean(
                 dict(
                     schema="hybrid/v1",

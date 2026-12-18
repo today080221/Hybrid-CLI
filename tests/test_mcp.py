@@ -30,6 +30,7 @@ class Protocol(IsolatedAsyncioTestCase):
                         {
                             "hybrid_video_open",
                             "hybrid_video_frames",
+                            "hybrid_storyboard",
                             "hybrid_comments",
                             "hybrid_info",
                             "hybrid_auth",
@@ -38,6 +39,16 @@ class Protocol(IsolatedAsyncioTestCase):
                         <= names
                     )
                     self.assertFalse(any("cloud" in n or "post" in n for n in names))
+                    capabilities = await c.call_tool("hybrid_capabilities", {})
+                    routes = json.loads(capabilities.content[0].text)["routes"]
+                    self.assertEqual(set(routes["douyin"]), {"info", "frames", "storyboard"})
+                    rejected = await c.call_tool(
+                        "hybrid_info",
+                        {"source": "https://www.douyin.com/user/self?modal_id=1&modal_id=2"},
+                    )
+                    self.assertEqual(
+                        json.loads(rejected.content[0].text)["error"]["code"], "invalid_input"
+                    )
                     params = dict(source=src, profile="unittest")
                     info = await c.call_tool("hybrid_info", params)
                     self.assertFalse(info.isError)

@@ -30,6 +30,8 @@ tool_timeout_sec = 180
 | hybrid_library | library | 按来源、操作或后端查询缓存 |
 | hybrid_job | job | 查看长任务状态和结果 |
 
+抖音的 `douyin-public` 提供 `hybrid_info`、`hybrid_read`、`hybrid_video_frames` 和 `hybrid_storyboard`。把视频页、分享页或带唯一 `modal_id` 的 `/user/self` 链接直接放入 `source`。只在本机提取编号，所有返回值中的 `source` 都使用标准 `/video/` 地址。不要先调 `hybrid_video_open` 或启动登录。元数据的 `duration` 单位是秒，`width` 和 `height` 来自分享页，实际可取的画面尺寸可能更小。取帧使用 `width` 控制图片宽度，沿用公开分享页的媒体版本。若验证失败或平台拒绝访问，停止该项请求。
+
 YouTube 的专用 Chrome 会话用于检索、元数据和画面抽样。`player_time` 是播放器位置，`actual_time` 是浏览器能提供的帧时间，缺失时为 `null`。文件下载、音视频截片和字幕走独立的下载器。浏览器连接成功并不保证下载成功。
 
 MCP 的 `at` 使用字符串列表，例如 `["0.70", "00:02.5"]`。每次最多返回 8 张内嵌图片，另有字节预算。超出后可以从结果中的路径读取文件，或分批重新请求。按 `inline_images` 和 `coverage` 核对实际交付范围。

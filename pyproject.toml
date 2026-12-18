@@ -5,7 +5,7 @@ description = "Local CLI and MCP access to video and community sources"
 license = "MIT"
 readme = "README.md"
 requires-python = ">=3.13,<3.15"
-dependencies = ["mcp>=1.30,<2", "filelock>=3.20,<5"]
+dependencies = ["mcp>=1.30,<2", "filelock>=3.20,<5", "httpx>=0.28,<1"]
 
 [project.scripts]
 hybrid = "hybrid.cli:main"

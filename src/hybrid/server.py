@@ -127,7 +127,7 @@ async def hybrid_comments(
 async def hybrid_info(
     source: str, profile: str = "default", provider: str | None = None
 ) -> list[TextContent]:
-    """Inspect media metadata and tracks."""
+    """Inspect metadata and available tracks. For public Douyin video or modal_id links, start here."""
     return await route("info", source, profile, provider)
 
 
@@ -161,7 +161,7 @@ async def hybrid_video_frames(
     provider: str | None = None,
     background: bool = False,
 ) -> list[TextContent | ImageContent]:
-    """Return images for specified seconds or HH:MM:SS. Up to 8 inline per call. Provider selects the decoder."""
+    """Return images for seconds or HH:MM:SS. Up to 8 inline. Public Douyin supports direct frames."""
     return await route(
         "frames", source, profile, provider, background, at=at, width=width, quality=quality
     )
@@ -202,7 +202,7 @@ async def hybrid_storyboard(
     width: int = 640,
     background: bool = False,
 ) -> list[TextContent | ImageContent]:
-    """Uniform overview frames. For long intervals the step is increased to fit 24 samples."""
+    """Uniform overview frames, including public Douyin videos. The step increases to fit 24 samples."""
     return await route(
         "storyboard",
         source,
