@@ -29,6 +29,8 @@ jobs:
           sh hybrid doctor
           node --check integrations/node/youtube.mjs
           node --check integrations/node/community.mjs
+          node --check integrations/node/zhihu.mjs
+          HYBRID_TEST_BROWSER=1 HYBRID_TEST_CHROME=chrome node --test integrations/node/zhihu.test.mjs
           .runtime/envs/core/bin/ruff check src scripts tests
           .runtime/envs/core/bin/ruff format --check src scripts tests
           .runtime/envs/core/bin/python -I -B -m unittest discover -s tests -v

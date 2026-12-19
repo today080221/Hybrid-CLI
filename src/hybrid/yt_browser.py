@@ -3,11 +3,14 @@
 import json
 import os
 import subprocess
+import sys
+import threading
+from contextvars import ContextVar
 from pathlib import Path
 
 from filelock import FileLock
 
-from .base import MESSAGES, NODE, Failure, binary, child_env, inside, invoke, paths, require
+from .base import MESSAGES, NODE, ROOT, Failure, binary, child_env, inside, invoke, paths, require
 from .model import Result, page, video_info
 
 SIGN_IN = "https://www.youtube.com/signin?next=%2F"
@@ -108,31 +111,96 @@ def chrome_env(profile):
     return env
 
 
+def _report(event):
+    if event["state"] == "waiting_for_user":
+        print(
+            "请在 Hybrid 专用 Chrome 中完成知乎登录或验证，保留窗口，读取会自动继续。",
+            file=sys.stderr,
+            flush=True,
+        )
+
+
+progress = ContextVar("hybrid_progress", default=_report)
+
+
+def _interactive(args, profile, *, env, stdin, timeout):
+    """Consume the local adapter's status events without exposing upstream diagnostics."""
+    try:
+        proc = subprocess.Popen(
+            args,
+            cwd=ROOT,
+            env=env,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            encoding="utf-8",
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except OSError:
+        raise Failure("not_installed") from None
+    timer = threading.Timer(timeout, proc.kill)
+    timer.daemon = True
+    timer.start()
+    try:
+        with proc, proc.stdin:
+            proc.stdin.write(stdin)
+            proc.stdin.close()
+            for line in proc.stdout:
+                result = json.loads(line)
+                if not isinstance(result, dict):
+                    raise Failure("invalid_response")
+                if result.get("state") == "waiting_for_user" and result.get("reason") in (
+                    "challenge",
+                    "login_required",
+                ):
+                    progress.get()(
+                        {
+                            "state": "waiting_for_user",
+                            "reason": result["reason"],
+                            "phase": "comments" if result.get("phase") == "comments" else "answer",
+                        }
+                    )
+                elif result.get("state") == "resumed":
+                    progress.get()({"state": "resumed"})
+                else:
+                    return result
+            raise Failure("timeout" if not timer.is_alive() else "unavailable")
+    finally:
+        timer.cancel()
+
+
 def run_chrome(profile, action, *, site="youtube", **params):
     require(
         action
         in (
             ("verify", "search", "info", "frames")
             if site == "youtube"
-            else ("verify", "read", "search", "comments")
+            else ("verify", "read", "search", "comments", "answer", "diagnose")
         )
     )
     home = browser_home(profile, site)
+    if action in ("answer", "diagnose"):
+        require(site == "zhihu")
     if not (home / ".hybrid-browser").is_file() or (action != "verify" and not connected(profile, site)):
         raise Failure("not_installed", f"请先在本机登录 {site}。")
     require(home.resolve() == home.absolute() and not home.is_junction())
+    guided = params.get("guided") is True
     with FileLock(str(home.parent / f"{site}.lock"), timeout=10):
-        result = invoke(
+        runner = _interactive if guided else invoke
+        result = runner(
             [binary("node"), NODE.parent / ("youtube.mjs" if site == "youtube" else "community.mjs")],
             profile,
-            timeout=135,
+            timeout=435 if guided else 135,
             env=chrome_env(profile),
             stdin=json.dumps({"profile": profile, "site": site, "action": action, **params}),
         )
     if error := result.get("failure"):
         if error == "busy":
             raise Failure("busy", "请关闭 Hybrid 打开的专用 Chrome 窗口，然后重试。")
-        raise Failure(error if error in MESSAGES else "invalid_response")
+        exc = Failure(error if error in MESSAGES else "invalid_response")
+        if site == "zhihu" and isinstance(result.get("diagnostics"), dict):
+            exc.diagnostics = result["diagnostics"]
+        raise exc
     return result
 
 
@@ -148,6 +216,8 @@ class CommunityChrome:
     name = "community-chrome"
     capabilities = {
         ("zhihu", "read"),
+        ("zhihu", "answer"),
+        ("zhihu", "diagnose"),
         ("zhihu", "search"),
         ("zhihu", "comments"),
         ("tieba", "search"),
@@ -170,10 +240,22 @@ class CommunityChrome:
             limit=o["limit"],
             target=r.source.url,
             images=o["images"],
+            guided=o.get("guided", False),
+            full=o["full"],
         )
-        if not isinstance(data.get("items"), list) or not data["items"]:
+        details = data.get("diagnostics")
+        allow_empty = isinstance(details, dict) and (
+            r.operation == "diagnose"
+            or (r.operation == "comments" and details.get("comments") == "empty")
+        )
+        if not isinstance(data.get("items"), list) or (not data["items"] and not allow_empty):
             raise Failure("invalid_response")
         out = page(data["items"][: o["limit"]], mode="partial", title=data.get("title"))
+        if details:
+            out.data["diagnostics"] = details
+            if r.operation == "answer":
+                out.data["comments"] = data.get("comments", [])
+                out.coverage["comments_returned"] = len(out.data["comments"])
         out.coverage.update(full_requested=o["full"], rendered_page=True)
         return out
 

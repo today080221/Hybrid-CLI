@@ -21,6 +21,9 @@ tool_timeout_sec = 180
 | hybrid_read | read | 读取帖子、问题或视频信息 |
 | hybrid_search | search | 多站结果分别报告 |
 | hybrid_comments | comments | 分页及覆盖情况 |
+| hybrid_zhihu_answers | answers | 官方 API 分页摘要。具体回答可选精选评论 |
+| hybrid_zhihu_answer | answer、diagnose | 专用 Chrome 在同页读正文和已显示的评论，或只返回访问诊断 |
+| hybrid_zhihu_continue | CLI 自动等待 | 查询原有的人工验证任务，保留同一窗口 |
 | hybrid_info | info | 元数据 |
 | hybrid_video_open | download、info | 返回可用媒体路径，远端默认只取画面 |
 | hybrid_video_frames | video frames | 指定时间点 |
@@ -29,6 +32,16 @@ tool_timeout_sec = 180
 | hybrid_transcript | video subtitles | 现有字幕轨道 |
 | hybrid_library | library | 按来源、操作或后端查询缓存 |
 | hybrid_job | job | 查看长任务状态和结果 |
+
+## 知乎
+
+1. `hybrid_zhihu_answers(source, limit=20, offset=0, max_pages=1, featured=false)` 使用默认账号的官方授权。传问题 URL 可列一页，传回答 URL 会按精确编号筛选，匹配即停。每页 1 至 50 条，每次最多 5 页。空页仍可有下一页，只按 `coverage.next_offset` 继续。未命中只说明已查页未找到，`is_end` 由平台提供。[问题回答 API](https://developer.zhihu.com/docs?key=question_answers) 的 `Summary` 是摘要或截取文本。
+2. 对回答指定 `featured=true` 时，从同一官方接口命中的公开摘要中取开头最多 20 字符，向[知乎搜索 API](https://developer.zhihu.com/docs?key=zhihu_search) 发起一次搜索，仅接受问答路径完全匹配的返回项。核对 `featured_status`、`reported_comments`、`featured_comments` 和 `comments_returned`。搜索摘录放在 `search_excerpt`。未提供精选评论时不要推断没有评论。
+3. `hybrid_zhihu_answer(source, limit=10, guided=false, diagnose_only=false)` 默认在后台访问指定回答。诊断模式会另外检查首页登录标志，检查回答及评论后只返回状态。检查成功的 `data.diagnostics` 或失败的 `diagnostics`，分别核对首页、初始和最终 HTTP 状态、跳转、目标命中、验证提示、正文截断、评论入口及实际返回数。网页正文最多 60000 字符，每条评论最多 6000 字符。只读取站点已显示的内容，不保证全部评论或楼中楼。
+4. `guided=true` 需要用户授权打开专用 Chrome。`waiting_for_user` 时请用户自行完成网站提示，保留原窗口。验证限时约 5 分钟，窗口关闭会取消。用 `hybrid_zhihu_continue(visit_id, profile, wait_seconds=10)` 查询同一 MCP 进程里的进度，每次等待 0 至 45 秒。收到 `running`、`resumed` 时继续查询，无 `visit_id` 时为最终结果。任务只在内存中保存，领取后清除，未领取的结果在完成约 5 分钟后过期。若收到 `forbidden` 或 `rate_limited` 则停止网页读取。
+5. CLI 的 `answer --guided`、`read --guided`、`comments --guided` 和 `diagnose --guided` 在同一进程等待。人工操作提示写到标准错误，最终 JSON 写到标准输出。旧宿主工具列表缺失新接口时，可直接用 CLI，随后重新加载 MCP 服务。
+
+## 视频
 
 抖音的 `douyin-public` 提供 `hybrid_info`、`hybrid_read`、`hybrid_video_frames` 和 `hybrid_storyboard`。把视频页、分享页或带唯一 `modal_id` 的 `/user/self` 链接直接放入 `source`。只在本机提取编号，所有返回值中的 `source` 都使用标准 `/video/` 地址。不要先调 `hybrid_video_open` 或启动登录。元数据的 `duration` 单位是秒，`width` 和 `height` 来自分享页，实际可取的画面尺寸可能更小。取帧使用 `width` 控制图片宽度，沿用公开分享页的媒体版本。若验证失败或平台拒绝访问，停止该项请求。
 

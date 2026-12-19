@@ -172,6 +172,9 @@ class Request:
                 "info",
                 "read",
                 "search",
+                "answers",
+                "answer",
+                "diagnose",
                 "comments",
                 "preview",
                 "clip",
@@ -192,8 +195,30 @@ class Request:
             "width": 1280,
             "refresh": False,
         }
+        if op in ("answer", "diagnose") or "guided" in opts:
+            require(
+                op in ("answer", "diagnose", "read", "comments")
+                and source.site == "zhihu"
+                and "/answer/" in source.url,
+                "请提供知乎具体回答链接。",
+            )
+            require(type(opts.get("guided", False)) is bool)
+            defaults.update(guided=False)
+            if op in ("answer", "diagnose"):
+                defaults.update(full=True)
+        if op == "answers":
+            require(source.site == "zhihu")
+            defaults.update(offset=0, max_pages=1, featured=False)
         require(set(opts) <= set(defaults) | {"start", "end", "at", "interval"}, "参数不支持。")
         o = defaults | {k: v for k, v in opts.items() if v is not None}
+        if op == "answers":
+            require(
+                type(o["featured"]) is bool and (not o["featured"] or "/answer/" in source.url),
+                "精选评论只支持具体回答链接。",
+            )
+            require(type(o["offset"]) is int and 0 <= o["offset"] < 2**63)
+            require(type(o["max_pages"]) is int and 1 <= o["max_pages"] <= 5)
+            require(o["page"] == 1, "请使用服务返回的 next_offset 翻页。")
         for key in ("video_only", "full", "images", "refresh"):
             require(type(o[key]) is bool)
         for key, lo, hi in (("limit", 1, 50), ("page", 1, 1000), ("width", 160, 3840)):

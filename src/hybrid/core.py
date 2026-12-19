@@ -17,6 +17,7 @@ def builtin():
     from .download import YtDlp
     from .media import FFmpeg, Reader
     from .public import BiliPublic
+    from .zhihu_api import ZhihuAnswers
 
     return [
         FFmpeg(),
@@ -27,6 +28,7 @@ def builtin():
         Tieba(),
         OpenCLI(),
         Zhihu(),
+        ZhihuAnswers(),
         Quora(),
         YouTubeChrome(),
         CommunityChrome(),
@@ -61,6 +63,13 @@ class Client:
 
     def _route(self, r, preferred=None):
         names = self.routes.get(r.site, {}).get(r.operation, [])
+        if r.options.get("guided"):
+            require("community-chrome" in names and preferred in (None, "community-chrome"))
+            preferred = "community-chrome"
+        if (preferred == "community-chrome" or names == ["community-chrome"]) and not connected(
+            r.profile, r.site
+        ):
+            raise Failure("interaction_required")
         if "community-chrome" in names and not preferred:
             if connected(r.profile, r.site):
                 names = ["community-chrome"]
@@ -176,6 +185,7 @@ class Client:
                 operation=operation,
                 error={"code": exc.code, "message": exc.message},
                 attempts=getattr(exc, "attempts", []),
+                **({"diagnostics": clean(exc.diagnostics)} if hasattr(exc, "diagnostics") else {}),
             )
         except (TypeError, ValueError):
             return fail("invalid_input")

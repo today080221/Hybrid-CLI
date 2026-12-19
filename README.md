@@ -83,11 +83,29 @@ macOS 与 Linux 使用 `python3 -B scripts/setup.py` 和 `sh hybrid doctor`。�
 | Bilibili | BV、分 P、短链、搜索、评论、预览、下载、字幕 | 预览依赖独立扫码登录。公开访问可能被要求验证 |
 | YouTube | 视频、短链、搜索、下载、字幕、评论 | 独立 Chrome 会话可用于搜索、视频信息和播放器截图。文件下载走 yt-dlp，评论走可选 OpenCLI |
 | 抖音 | 公开单条视频的元数据、静音抽帧和故事板 | 无需登录。可粘贴带 `modal_id` 的链接，只提取该视频编号。暂不支持下载、剪辑、短链和私密内容 |
-| 知乎 | 搜索、问题、回答、回答评论 | 搜索优先接已有官方 MCP 调用脚本。独立 Chrome 或 OpenCLI 可读取站点允许的页面 |
+| 知乎 | 搜索、回答摘要、精选评论、网页回答和评论、访问诊断 | 可直接使用官方问题回答 API。已授权的专用 Chrome 可以等待用户在原页面完成验证 |
 | Quora | 问题搜索、热门回答 | 独立 Chrome 需要通过站点验证。Quora MCP 最多请求前 20 条回答 |
 | 贴吧 | 搜索、按楼层读取、楼中楼与配图 | 专用 Chrome 只读已渲染部分。dsh 适配器可请求全读，需检查截断 |
 
 `--quality` 表示高度上限。下载、截片默认保留可用音轨，视觉任务可显式使用 `--video-only`。命令不会启动播放器。字幕仅来自已有轨道。未配置云端模型，安装和读取均不需要模型 API Key。
+
+### 知乎问题、回答与评论
+
+Agent 收到知乎链接时优先用 Hybrid。用户指定只用某个来源时遵守该范围。
+
+- **问题或回答摘要**用 `hybrid_zhihu_answers`。传问题链接会返回一页摘要。传回答链接只保留目标编号，`featured=true` 额外检索该回答的精选评论。先检查 `matched`、`featured_status`、`next_offset` 和 `coverage`。只报告真实命中的内容。
+- **网页正文和评论**用 `hybrid_zhihu_answer`。需要检查登录状态及目标页访问能力时传 `diagnose_only=true`。用户允许开窗后可传 `guided=true`，直接打开专用 Chrome 中的目标回答。站点拒绝访问且没有验证入口时停止该条网页请求。
+- **人工验证**只在收到 `waiting_for_user` 时提醒用户在原窗口按知乎提示操作，保持窗口打开。用同一个 `visit_id` 调 `hybrid_zhihu_continue`，直至返回最终结果。不要代填验证码、索取登录资料或另开同一任务。
+- 在 PowerShell 里也可以直接操作。下面的命令按需选用，有网页访问限制时无需反复验证首页。
+
+```powershell
+$url = 'https://www.zhihu.com/question/<问题编号>/answer/<回答编号>'
+.\hybrid.ps1 answers $url --limit 50 --featured
+.\hybrid.ps1 diagnose $url
+.\hybrid.ps1 answer $url --guided --limit 20
+```
+
+官方接口按页使用开放平台额度，网页操作使用独立的 Chrome 配置。两个入口分开授权。配置见[知乎账号和接口](docs/ACCOUNTS.md#知乎与-opencli)，覆盖范围和等待流程见 [MCP 指南](docs/MCP.md#知乎)。
 
 ### 抖音公开视频
 

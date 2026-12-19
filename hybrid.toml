@@ -36,6 +36,9 @@ comments = ["community-chrome", "dsh-tieba", "opencli"]
 
 [sites.zhihu]
 search = ["zhihu-mcp"]
+answers = ["zhihu-api"]
+answer = ["community-chrome"]
+diagnose = ["community-chrome"]
 read = ["community-chrome", "opencli"]
 comments = ["community-chrome", "opencli"]
 

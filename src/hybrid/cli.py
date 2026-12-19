@@ -68,10 +68,36 @@ def parser():
     for name in ("read", "comments"):
         p = add(sub, name, "正文、回答与帖子" if name == "read" else "评论或回复")
         access(p)
-        p.add_argument("--full", action="store_true", help="贴吧全读，结果仍检查缺页")
+        p.add_argument(
+            "--full", action="store_true", help="展开知乎目标回答或读取贴吧全帖，仍需检查覆盖范围"
+        )
         p.add_argument("--images", action="store_true", help="贴吧同时取原图")
         p.add_argument("--limit", type=int, default=10)
         p.add_argument("--page", type=int, default=1)
+        p.add_argument(
+            "--guided",
+            action="store_true",
+            default=argparse.SUPPRESS,
+            help="用专用窗口读取知乎回答并等待人工验证",
+        )
+    for name, help_text in (
+        ("answer", "同页读取知乎回答和评论"),
+        ("diagnose", "检查知乎首页、回答和评论的可见性，不返回正文"),
+    ):
+        p = add(sub, name, help_text)
+        access(p)
+        p.add_argument("--limit", type=int, default=10)
+        p.add_argument("--guided", action="store_true", help="显示专用 Chrome，等待本人操作")
+    p = add(sub, "answers", "从知乎开放平台读取问题下的回答摘要，传回答链接时只匹配该编号")
+    access(p)
+    p.add_argument("--limit", type=int, default=20)
+    p.add_argument("--offset", type=int, default=0)
+    p.add_argument("--max-pages", type=int, default=1)
+    p.add_argument(
+        "--featured",
+        action="store_true",
+        help="用命中摘要的前 20 个字符做一次官方搜索，仅接收同一问答的精选评论",
+    )
     p = add(sub, "download", "获取媒体到缓存，可显式留存")
     access(p, True)
     quality(p)

@@ -74,7 +74,9 @@ Windows 可用 `.\hybrid.cmd auth login quora --guided` 尝试专用窗口。网
 
 ## 知乎与 OpenCLI
 
-Windows 可用 `.\hybrid.cmd auth login zhihu --guided` 为允许访问的问题和回答绑定网页会话。已接入的知乎官方搜索不需要再次进行网页登录。搜索结果可能只有摘要，回答原文和评论需要另外验证。
+- 站内搜索用已配置的官方 MCP 脚本。问题回答摘要和可选的精选评论直接使用开放平台 HTTP API，仅允许 `default`。沿用本机已配置的 `ZHIHU_MCP_AUTH_HEADER`，Windows 优先读取当前用户环境变量，其他平台用进程环境。授权需包含 Bearer 前缀。使用[知乎开放平台](https://developer.zhihu.com/profile)个人中心和可信的本机配置管理授权。避免在命令参数、仓库、日志或聊天中粘贴凭据。此路径无需单独安装知乎 CLI。
+- 每页摘要消耗一次问题发现调用，`--featured` 在命中目标时额外使用一次搜索。调用前查询对应[官方额度](https://developer.zhihu.com/docs?key=quota)，额度为零或缺失时停止。并发应用可能共享额度。若精选搜索失败，仍返回已取得的摘要及失败状态。
+- Windows 上未绑定网页账号时，经用户同意后用 `.\hybrid.ps1 auth login zhihu --guided`。已绑定的账号可直接运行 `answer`。首页验证、具体回答正文和评论权限分别报告。`diagnose` 只返回诊断，`answer --guided` 会打开指定链接并等待本人完成网站验证。不要在等待时关闭窗口或重复启动。
 
 如有官方知乎搜索 MCP 的本地 PowerShell 调用器，在 `hybrid.local.toml` 的 `[tools]` 下设置 `zhihu_mcp_script`。脚本接受 `-Server zhihu_search -Query ... -Count ...`，输出 MCP result 的 JSON。脚本自行管理凭据。该通道仅支持默认配置。请勿把授权头写入项目配置。
 

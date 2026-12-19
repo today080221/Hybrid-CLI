@@ -19,6 +19,8 @@ frames = ["ffmpeg", "reader"]
 
 抖音使用单独的 `[sites.douyin]` 路由，可分别替换 `info`、`frames` 和 `storyboard`。仅提供画面且没有 `download` 路由的站点直接处理抽帧和故事板。后者通过 `request.sample(duration)` 取得取帧请求与实际间隔，返回值在 `coverage.effective_interval` 中报告间隔。请求地址由本机归一化。只可获取编号完全匹配的公开条目，逐跳校验媒体地址，避免把临时地址传入子进程、日志、返回值或缓存。测试见 [Douyin](../tests/test_douyin.py)。
 
+知乎的 `[sites.zhihu]` 将搜索、摘要和网页读取拆开。`zhihu-api` 负责 `answers`，只接受知乎开发者平台固定端点并拒绝重定向。`community-chrome` 实现 `answer` 和 `diagnose`，以及单独的 `read` 和 `comments`。人工验证仅限明确请求的专用窗口。不得在访问拒绝后自动切换账号或提供方。测试见 [官方接口与等待任务](../tests/test_zhihu.py) 和 [离线浏览器场景](../integrations/node/zhihu.test.mjs)。
+
 ## 最小的第三方或自研实现
 
 下面的测试替身演示如何注入新实现。替换 `run` 中的逻辑即可对接自己的数据源。产物类操作必须把文件写到传入的临时目录，返回绝对路径。读取类操作收到的目录为 None。

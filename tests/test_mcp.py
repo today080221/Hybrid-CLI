@@ -31,6 +31,9 @@ class Protocol(IsolatedAsyncioTestCase):
                             "hybrid_video_open",
                             "hybrid_video_frames",
                             "hybrid_storyboard",
+                            "hybrid_zhihu_answer",
+                            "hybrid_zhihu_answers",
+                            "hybrid_zhihu_continue",
                             "hybrid_comments",
                             "hybrid_info",
                             "hybrid_auth",
@@ -49,6 +52,22 @@ class Protocol(IsolatedAsyncioTestCase):
                     self.assertEqual(
                         json.loads(rejected.content[0].text)["error"]["code"], "invalid_input"
                     )
+                    self.assertEqual(routes["zhihu"]["answers"], ["zhihu-api"])
+                    for name, kwargs in [
+                        (
+                            "hybrid_zhihu_answer",
+                            {"source": "https://www.zhihu.com/question/42", "guided": True},
+                        ),
+                        (
+                            "hybrid_zhihu_answers",
+                            {"source": "https://www.zhihu.com/question/42", "offset": -1},
+                        ),
+                        ("hybrid_zhihu_continue", {"visit_id": "missing", "wait_seconds": 0}),
+                    ]:
+                        rejected = await c.call_tool(name, kwargs)
+                        self.assertEqual(
+                            json.loads(rejected.content[0].text)["error"]["code"], "invalid_input"
+                        )
                     params = dict(source=src, profile="unittest")
                     info = await c.call_tool("hybrid_info", params)
                     self.assertFalse(info.isError)

@@ -1,5 +1,6 @@
 // Read only rendered pages in a Hybrid-owned, per-site profile. No profile discovery.
 import { chromium } from 'playwright'
+import { inspectAnswer } from './zhihu.mjs'
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -39,7 +40,7 @@ function urlFor() {
     if (site === 'tieba') return origin + '/f/search/res?ie=utf-8&qw=' + encodeURIComponent(id)
     return origin + '/search?type=content&q=' + encodeURIComponent(id)
   }
-  if (action !== 'read' && action !== 'comments') fail('invalid_input')
+  if (!['read', 'comments', 'answer', 'diagnose'].includes(action)) fail('invalid_input')
   const u = new URL(target)
   if (u.origin !== origin || u.username || u.password || u.search || u.hash) fail('invalid_input')
   const ok = {
@@ -97,7 +98,11 @@ async function run() {
     (action !== 'verify' && !existsSync(join(home, '.hybrid-authorized')))
   )
     fail('login_required')
-  const visible = action === 'verify' && input.interactive === true
+  const single = site === 'zhihu' && ['read','comments','answer','diagnose'].includes(action) &&
+    /^\/question\/\d+\/answer\/\d+$/.test(new URL(url).pathname)
+  if (!single && (input.guided || ['answer', 'diagnose'].includes(action) ||
+      (action === 'comments' && site === 'zhihu'))) fail('invalid_input')
+  const visible = (action === 'verify' && input.interactive === true) || (single && input.guided === true)
   browser = await chromium.launchPersistentContext(home, {
     headless: !visible,
     channel: 'chrome',
@@ -115,6 +120,10 @@ async function run() {
   })
   const page = browser.pages()[0] ?? (await browser.newPage())
   page.setDefaultTimeout(10000)
+  if (single) {
+    const notify = event => process.stdout.write(JSON.stringify(event) + '\n')
+    return inspectAnswer(page, input, loggedIn, notify)
+  }
   const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 })
   if (response?.status() === 429) fail('rate_limited')
   if (visible) {
@@ -149,19 +158,6 @@ async function run() {
       decodeURIComponent(new URL(target).pathname).replace(/\/$/, '')
   )
     fail('invalid_response')
-  if (action === 'comments' && site === 'zhihu') {
-    const answer = new URL(target).pathname.split('/answer/')[1]
-    if (!/^\d+$/.test(answer)) fail('invalid_input')
-    const toggle = page
-      .locator('.AnswerItem')
-      .filter({ has: page.locator('meta[itemprop="url"][content$="/answer/' + answer + '"]') })
-      .locator('button.ContentItem-action')
-      .filter({ hasText: /^(?:\d+\s*条评论|添加评论|评论)$/ })
-      .first()
-    if (!(await toggle.count())) fail('unsupported')
-    await toggle.click()
-    await page.waitForTimeout(1400)
-  }
   const result = await page.evaluate(({ site, action, limit, target, images: includeImages }) => {
     const pick = (e, selector) => e.querySelector(selector)?.innerText?.trim()?.slice(0, 6000) || ''
     const choose = (q) => [...document.querySelectorAll(q)].filter((e) => e.getClientRects().length)
@@ -200,12 +196,6 @@ async function run() {
             author: pick(e, '.AuthorInfo-name'),
             url: pathname ? location.origin + pathname : null,
           })
-        if (items.length >= limit) break
-      }
-    } else if (site === 'zhihu') {
-      for (const e of choose('.CommentItemV2,.CommentItem,[data-comment-id],[class*="CommentItem-root"]')) {
-        const content = pick(e, '.RichText,.CommentItemV2-content')
-        if (content) items.push({ content, author: pick(e, '.UserLink') })
         if (items.length >= limit) break
       }
     } else if (site === 'tieba') {
