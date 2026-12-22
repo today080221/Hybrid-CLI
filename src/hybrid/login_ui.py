@@ -113,6 +113,7 @@ LABELS = {
     "zhihu": "知乎",
     "tieba": "百度贴吧",
     "quora": "Quora",
+    "douyin": "抖音",
 }
 
 
@@ -312,6 +313,8 @@ def guided_login(site, profile):
         text(
             "登录后可搜索视频、读信息和取画面。"
             if site == "youtube"
+            else "可按片名或作者搜索抖音视频。已有作品链接可直接读取，无需登录。"
+            if site == "douyin"
             else "授权 Hybrid 在这台电脑上读取站点资料。",
             True,
             top=14,

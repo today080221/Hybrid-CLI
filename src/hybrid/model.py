@@ -94,7 +94,7 @@ def resolve(value: str, *, _short=True) -> Source:
     if host in ("douyin.com", "www.douyin.com", "m.douyin.com", "www.iesdouyin.com", "iesdouyin.com"):
         # Parse the copied address locally. Never fetch a profile, history or a caller's query.
         modal = parse_qs(u.query.replace("&amp;", "&"), keep_blank_values=True).get("modal_id", [])
-        if path == "/user/self":
+        if path == "/user/self" or re.fullmatch(r"/(?:jingxuan/)?search(?:/[^/]+)?", path):
             require(
                 len(modal) == 1 and re.fullmatch(r"[1-9][0-9]{0,19}", modal[0]),
                 "请提供带唯一 modal_id 的抖音链接或公开视频链接。",
@@ -195,7 +195,16 @@ class Request:
             "width": 1280,
             "refresh": False,
         }
-        if op in ("answer", "diagnose") or "guided" in opts:
+        if op == "search" and source.site == "douyin":
+            require(source.id not in (".", ".."))
+            author = opts.get("author")
+            if author is not None:
+                require(isinstance(author, str) and author.isprintable() and len(author) <= 64)
+                opts["author"] = author.strip().removeprefix("@").strip()
+                require(opts["author"], "请提供抖音作者名。")
+            require(type(opts.get("guided", False)) is bool)
+            defaults.update(author=None, guided=False)
+        elif op in ("answer", "diagnose") or "guided" in opts:
             require(
                 op in ("answer", "diagnose", "read", "comments")
                 and source.site == "zhihu"

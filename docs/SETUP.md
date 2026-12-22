@@ -36,6 +36,7 @@ Windows 一键脚本需要 PowerShell 7。已有 Python 时也可直接用 `pyth
 
 - **B 站**　`.\hybrid.cmd auth login bilibili --guided`。用户扫码并在手机上确认。
 - **YouTube**　Windows 用户执行 `.\hybrid.cmd auth login youtube --guided`。点「登录 YouTube」，在新开的专用 Chrome 里完成登录，看到账号头像后关闭该窗口。浏览器复用会话时保持静音。下载器独立验证。
+- **抖音**　已有作品链接可直接读取。搜索提示人工验证时，经本人同意使用 `search "关键词" --sites douyin --guided`，验证后保留原窗口。单独登录用 `auth login douyin --guided`，按登录向导提示关窗。
 - **贴吧、知乎、Quora**　Windows 上分别使用 `auth login tieba --guided`、`auth login zhihu --guided`、`auth login quora --guided`。登录后关掉专用窗口。网页会话与上游工具自带的授权相互独立。
 - **全部网页入口**　`.\hybrid.cmd auth login all --guided` 先检查已有连接，再逐站引导。按需使用 `auth login youtube-downloader --guided` 和 `auth verify youtube-downloader` 单独处理下载器。详见[账号手册](ACCOUNTS.md)。
 

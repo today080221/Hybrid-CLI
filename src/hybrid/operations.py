@@ -8,7 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from .accounts import status
-from .base import NODE, ROOT, RUNTIME, Failure, binary, inside, profile_name, require, settings
+from .base import NODE, ROOT, RUNTIME, SITES, Failure, binary, inside, profile_name, require, settings
 
 
 def doctor(profile="default"):
@@ -63,18 +63,45 @@ def doctor(profile="default"):
     }
 
 
-def search(client, query, sites, profile="default", limit=10, provider=None, page=1):
-    require(isinstance(sites, list) and 1 <= len(sites) <= 5)
+def search(
+    client,
+    query,
+    sites,
+    profile="default",
+    limit=10,
+    provider=None,
+    page=1,
+    *,
+    author=None,
+    guided=False,
+):
+    require(isinstance(sites, list) and 1 <= len(sites) <= len(SITES) - 1)
+    require(all(isinstance(site, str) and "search" in client.routes.get(site, {}) for site in sites))
     sites = list(dict.fromkeys(sites))
-    require(all("search" in client.routes.get(site, {}) for site in sites))
+    require(type(guided) is bool)
+    require(
+        sites == ["douyin"] or (author is None and not guided), "作者筛选和人工验证仅支持单独搜索抖音。"
+    )
 
     def one(site):
+        extra = {"author": author, "guided": guided} if site == "douyin" else {}
         return client.execute(
-            "search", query, site=site, profile=profile, provider=provider, limit=limit, page=page
+            "search",
+            query,
+            site=site,
+            profile=profile,
+            provider=provider,
+            limit=limit,
+            page=page,
+            **extra,
         )
 
-    with ThreadPoolExecutor(max_workers=3) as pool:
-        groups = dict(zip(sites, pool.map(one, sites), strict=True))
+    if len(sites) == 1:
+        # Keep interactive progress on the calling visit's context.
+        groups = {sites[0]: one(sites[0])}
+    else:
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            groups = dict(zip(sites, pool.map(one, sites), strict=True))
     return {
         "ok": any(x["ok"] for x in groups.values()),
         "all_succeeded": all(x["ok"] for x in groups.values()),

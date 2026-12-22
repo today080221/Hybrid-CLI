@@ -23,7 +23,8 @@ class Access(TestCase):
 
     def test_separate_profiles(self):
         self.assertEqual(
-            len({browser_home("qa", site) for site in ("youtube", "tieba", "quora", "zhihu")}), 4
+            len({browser_home("qa", site) for site in ("youtube", "tieba", "quora", "zhihu", "douyin")}),
+            5,
         )
         self.assertNotEqual(browser_home("qa"), browser_home("other"))
         with self.assertRaises(Failure):
@@ -58,7 +59,9 @@ class Access(TestCase):
         ):
             result = guided_all("qa")
             self.assertFalse(result["ok"])
-            self.assertEqual([v.args[0] for v in show.call_args_list], ["bilibili", "zhihu", "tieba"])
+            self.assertEqual(
+                [v.args[0] for v in show.call_args_list], ["bilibili", "zhihu", "tieba", "douyin"]
+            )
             self.assertEqual(result["results"]["quora"]["status"], "challenge")
             self.assertEqual(result["youtube_downloader"]["status"], "not_configured")
 

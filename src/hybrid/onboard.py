@@ -15,7 +15,15 @@ from mcp.client.stdio import stdio_client
 from .base import ROOT, RUNTIME, binary
 from .operations import doctor
 
-PROBE_TOOLS = {"hybrid_auth", "hybrid_capabilities", "hybrid_video_frames", "hybrid_job", "hybrid_info"}
+PROBE_TOOLS = {
+    "hybrid_auth",
+    "hybrid_capabilities",
+    "hybrid_video_frames",
+    "hybrid_job",
+    "hybrid_info",
+    "hybrid_search",
+    "hybrid_search_continue",
+}
 
 
 def launch_spec():

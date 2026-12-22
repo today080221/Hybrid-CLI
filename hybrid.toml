@@ -19,6 +19,7 @@ search = ["youtube-chrome", "ytdlp", "opencli"]
 comments = ["opencli"]
 
 [sites.douyin]
+search = ["douyin-search"]
 info = ["douyin-public"]
 frames = ["douyin-public"]
 storyboard = ["douyin-public"]

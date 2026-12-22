@@ -1,6 +1,7 @@
 // Read only rendered pages in a Hybrid-owned, per-site profile. No profile discovery.
 import { chromium } from 'playwright'
 import { inspectAnswer } from './zhihu.mjs'
+import { douyinUrl, inspectDouyin } from './douyin.mjs'
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -8,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 const input = JSON.parse(readFileSync(0, 'utf8'))
 const { profile, site, action, id, limit, target } = input
 const root = fileURLToPath(new URL('../..', import.meta.url))
-const hosts = { zhihu: 'www.zhihu.com', tieba: 'tieba.baidu.com', quora: 'www.quora.com' }
+const hosts = { douyin: 'www.douyin.com', zhihu: 'www.zhihu.com', tieba: 'tieba.baidu.com', quora: 'www.quora.com' }
 const origins = Object.fromEntries(Object.entries(hosts).map(([k, v]) => [k, 'https://' + v]))
 const home = join(root, '.codex', 'private', 'accounts', profile, site + '-chrome')
 const positive = {
@@ -31,6 +32,7 @@ function fail(code) {
 
 function urlFor() {
   if (!Object.hasOwn(hosts, site) || !/^[a-z][a-z0-9_-]{0,31}$/.test(profile)) fail('invalid_input')
+  if (site === 'douyin') return douyinUrl(input)
   const origin = origins[site]
   if (action === 'verify') return origin + '/'
   if (!Number.isInteger(limit) || limit < 1 || limit > 50) fail('invalid_input')
@@ -92,18 +94,21 @@ async function loggedIn(page) {
 
 async function run() {
   const url = urlFor()
-  if (
+  const search = site === 'douyin' && action === 'search'
+  const guest = search && input.guest === true && !input.guided
+  if (!guest && (
     !existsSync(join(home, '.hybrid-browser')) ||
     realpathSync(home) !== resolve(home) ||
-    (action !== 'verify' && !existsSync(join(home, '.hybrid-authorized')))
-  )
+    (action !== 'verify' && !(search && input.guided === true) && !existsSync(join(home, '.hybrid-authorized')))
+  ))
     fail('login_required')
   const single = site === 'zhihu' && ['read','comments','answer','diagnose'].includes(action) &&
     /^\/question\/\d+\/answer\/\d+$/.test(new URL(url).pathname)
-  if (!single && (input.guided || ['answer', 'diagnose'].includes(action) ||
+  if (!single && !search && (input.guided || ['answer', 'diagnose'].includes(action) ||
       (action === 'comments' && site === 'zhihu'))) fail('invalid_input')
-  const visible = (action === 'verify' && input.interactive === true) || (single && input.guided === true)
-  browser = await chromium.launchPersistentContext(home, {
+  const visible = (action === 'verify' && input.interactive === true) || ((single || search) && input.guided === true)
+  // Playwright creates and deletes a temporary guest profile under Hybrid's TMPDIR.
+  browser = await chromium.launchPersistentContext(guest ? '' : home, {
     headless: !visible,
     channel: 'chrome',
     timeout: 20000,
@@ -120,10 +125,9 @@ async function run() {
   })
   const page = browser.pages()[0] ?? (await browser.newPage())
   page.setDefaultTimeout(10000)
-  if (single) {
-    const notify = event => process.stdout.write(JSON.stringify(event) + '\n')
-    return inspectAnswer(page, input, loggedIn, notify)
-  }
+  const notify = event => process.stdout.write(JSON.stringify(event) + '\n')
+  if (site === 'douyin') return inspectDouyin(page, input, input.guided ? notify : () => {})
+  if (single) return inspectAnswer(page, input, loggedIn, notify)
   const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 })
   if (response?.status() === 429) fail('rate_limited')
   if (visible) {
@@ -264,14 +268,20 @@ try {
     'rate_limited',
     'unsupported',
     'invalid_response',
+    'foreign_origin',
+    'redirected',
+    'cancelled',
+    'timeout',
   ]
   const failure = known.includes(e.message)
     ? e.message
     : e.name === 'TimeoutError'
       ? 'timeout'
-      : /ProcessSingleton|already in use|profile.*lock/i.test(e.message)
-        ? 'busy'
-        : 'unavailable'
+      : /Target page, context or browser has been closed/.test(e.message)
+        ? 'cancelled'
+        : /ProcessSingleton|already in use|profile.*lock/i.test(e.message)
+          ? 'busy'
+          : 'unavailable'
   process.stdout.write(JSON.stringify({ failure }))
 } finally {
   await browser?.close().catch(() => {})

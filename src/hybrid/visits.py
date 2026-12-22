@@ -1,4 +1,4 @@
-"""Short-lived, in-memory MCP handles for the user's visible Zhihu tab."""
+"""Short-lived, in-memory MCP handles for the user's visible site tab."""
 
 import asyncio
 import uuid
@@ -9,7 +9,8 @@ from .yt_browser import progress
 
 
 class Visit:
-    def __init__(self, profile, execute):
+    def __init__(self, profile, execute, kind):
+        self.kind = kind
         self.profile = profile
         self.ident = uuid.uuid4().hex
         self.status = {"state": "running"}
@@ -46,21 +47,21 @@ class Visit:
 visits: dict[str, Visit] = {}
 
 
-async def start(profile, execute):
+async def start(profile, execute, *, kind="zhihu"):
     profile_name(profile)
     if any(v.profile == profile and not v.task.done() for v in visits.values()):
         return fail("busy")
-    visit = Visit(profile, execute)
+    visit = Visit(profile, execute, kind)
     visits[visit.ident] = visit
     return await visit.poll(40)
 
 
-async def resume(ident, profile, wait):
+async def resume(ident, profile, wait, *, kind="zhihu"):
     try:
         profile_name(profile)
         require(type(wait) is int and 0 <= wait <= 45)
         visit = visits.get(ident)
-        require(visit and visit.profile == profile)
+        require(visit and visit.profile == profile and visit.kind == kind)
         return await visit.poll(wait)
     except Failure as exc:
         return fail(exc.code)

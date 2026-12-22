@@ -32,7 +32,7 @@ cd Hybrid-CLI
 | macOS / Linux | `python3 -B scripts/setup.py --codex` | `python3 -B scripts/setup.py --agent` |
 
 4. **核实能用。** 检查退出码和末行 JSON。必须有 `ok: true`、`sample_images: 1`，以及非零的 `tools`。这证明真实 stdio 客户端取回了无声测试片的一张图片。Codex 还要确认 `codex` 是 `registered` 或 `already_registered`。通用宿主只合并输出的 `mcpServers.hybrid`。在宿主中调用 `hybrid_capabilities`。旧会话没有刷新工具时报告这一点，保留用户正在进行的工作。
-5. **逐站登录。** 只对用户选择的站点启动本机向导。先执行 `auth status`，已有会话优先验证。授权接入全部站点时，Windows 运行 `.\hybrid.cmd auth login all --guided`。单站可把 `all` 换成 `bilibili`、`youtube`、`zhihu`、`tieba` 或 `quora`。下载器需要单独授权时，征得同意再运行 `.\hybrid.cmd auth login youtube-downloader --guided`。需要用户操作时再叫他。登录完成后用一条获准访问的链接验证 `hybrid_info` 和 `hybrid_video_frames`。不要要求用户把密码、验证码、二维码或 Cookie 发到聊天。
+5. **逐站登录。** 只对用户选择的站点启动本机向导。先执行 `auth status`，已有会话优先验证。授权接入全部站点时，Windows 运行 `.\hybrid.cmd auth login all --guided`。单站可把 `all` 换成 `bilibili`、`youtube`、`zhihu`、`tieba`、`quora` 或 `douyin`。下载器需要单独授权时，征得同意再运行 `.\hybrid.cmd auth login youtube-downloader --guided`。需要用户操作时再叫他。登录完成后用一条获准访问的链接验证 `hybrid_info` 和 `hybrid_video_frames`。不要要求用户把密码、验证码、二维码或 Cookie 发到聊天。
 6. **交付结果。** 给出安装位置、宿主状态、已验证站点、实际成功的操作和剩余的一步。账号存在、已登录、能取画面和能下载要分别报告。遇到验证码或限流停下并说明，继续完成其他独立步骤。
 
 [缺依赖、重复安装与恢复](docs/SETUP.md) · [账号和授权](docs/ACCOUNTS.md) · [MCP 工具表](docs/MCP.md)
@@ -82,7 +82,7 @@ macOS 与 Linux 使用 `python3 -B scripts/setup.py` 和 `sh hybrid doctor`。�
 | 本地媒体 | 元信息、抽帧、区间截取、已有文字字幕 | FFmpeg 默认处理，Video Reader 可替换取帧和截片 |
 | Bilibili | BV、分 P、短链、搜索、评论、预览、下载、字幕 | 预览依赖独立扫码登录。公开访问可能被要求验证 |
 | YouTube | 视频、短链、搜索、下载、字幕、评论 | 独立 Chrome 会话可用于搜索、视频信息和播放器截图。文件下载走 yt-dlp，评论走可选 OpenCLI |
-| 抖音 | 公开单条视频的元数据、静音抽帧和故事板 | 无需登录。可粘贴带 `modal_id` 的链接，只提取该视频编号。暂不支持下载、剪辑、短链和私密内容 |
+| 抖音 | 按标题或作者搜视频，按链接读元数据、静音抽帧和故事板 | 搜索可能需要在专用 Chrome 完成验证。公开作品链接可直接读取，支持带唯一 `modal_id` 的搜索链接。暂不支持下载、剪辑、短链和私密内容 |
 | 知乎 | 搜索、回答摘要、精选评论、网页回答和评论、访问诊断 | 可直接使用官方问题回答 API。已授权的专用 Chrome 可以等待用户在原页面完成验证 |
 | Quora | 问题搜索、热门回答 | 独立 Chrome 需要通过站点验证。Quora MCP 最多请求前 20 条回答 |
 | 贴吧 | 搜索、按楼层读取、楼中楼与配图 | 专用 Chrome 只读已渲染部分。dsh 适配器可请求全读，需检查截断 |
@@ -107,9 +107,20 @@ $url = 'https://www.zhihu.com/question/<问题编号>/answer/<回答编号>'
 
 官方接口按页使用开放平台额度，网页操作使用独立的 Chrome 配置。两个入口分开授权。配置见[知乎账号和接口](docs/ACCOUNTS.md#知乎与-opencli)，覆盖范围和等待流程见 [MCP 指南](docs/MCP.md#知乎)。
 
-### 抖音公开视频
+### 抖音搜索和公开视频
 
-Agent 收到 `/video/<编号>`、`/share/video/<编号>/` 或 `/user/self?…&modal_id=<编号>` 链接时，可直接将原链接交给 `hybrid_info`。用 `hybrid_storyboard` 看时间分布，再用 `hybrid_video_frames` 细看指定秒数。无需登录、导出 Cookie 或先调用下载工具。若工具仍报 `unsupported`，请检查 `hybrid_capabilities` 的 `routes.douyin`，更新代码后重启仍加载旧版本的 MCP 进程。
+**只有标题或作者时**，用 `hybrid_search(query="花茶的颜色", sites=["douyin"], author="小茶")`。只知道作者时可用作者名做 `query`。`author` 可省略，填写后会按昵称包含该文字筛选。检查 `results.douyin`，核对 `title`、`author` 和 `duration`。搜索只覆盖当前页，卡片时长精确到秒。将候选的 `url` 交给 `hybrid_info` 核对原始时长和作品编号，避免把转载或同名作品当成目标。
+
+**遇到验证时**，先征得用户同意。用原搜索参数加 `guided=true`，收到 `waiting_for_user` 时请用户按抖音提示操作并**保持专用窗口打开**。用同一 `visit_id` 调 `hybrid_search_continue` 直到返回最终结果。CLI 加 `--guided` 会在原进程等待。不要重复开窗、代填验证码或索取 Cookie。遇到拒绝访问或限流就停止。
+
+```powershell
+.\hybrid.ps1 search "花茶的颜色" --sites douyin --author "小茶"
+.\hybrid.ps1 search "小茶" --sites douyin --limit 5
+# 用户同意后打开目标搜索页，等待本人验证
+.\hybrid.ps1 search "花茶的颜色" --sites douyin --author "小茶" --guided
+```
+
+**已有作品链接时**，收到 `/video/<编号>`、`/share/video/<编号>/`、`/user/self`、`/search/…` 或 `/jingxuan/search/…` 链接（后三种须带唯一的 `modal_id`），可直接将原链接交给 `hybrid_info`。用 `hybrid_storyboard` 看时间分布，再用 `hybrid_video_frames` 细看指定秒数。无需登录、导出 Cookie 或先调用下载工具。若工具仍报 `unsupported`，请检查 `hybrid_capabilities` 的 `routes.douyin`，更新代码后重启仍加载旧版本的 MCP 进程。
 
 ```powershell
 $url = 'https://www.douyin.com/user/self?from_tab_name=main&modal_id=<视频编号>&showTab=record'

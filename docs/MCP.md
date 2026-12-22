@@ -17,9 +17,10 @@ tool_timeout_sec = 180
 | MCP 工具 | CLI | 说明 |
 | --- | --- | --- |
 | hybrid_capabilities | providers list、doctor | 本地依赖和路由 |
-| hybrid_auth | auth status / verify | 默认只读本机状态。`verify` 可指定 `bilibili`、`youtube`、`youtube-downloader`、`zhihu`、`tieba`、`quora` 做授权验证 |
+| hybrid_auth | auth status / verify | 默认只读本机状态。`verify` 可指定 `bilibili`、`youtube`、`youtube-downloader`、`zhihu`、`tieba`、`quora`、`douyin` 做授权验证 |
 | hybrid_read | read | 读取帖子、问题或视频信息 |
-| hybrid_search | search | 多站结果分别报告 |
+| hybrid_search | search | 多站结果分别报告。单独搜索抖音时可用 `author`、`guided` |
+| hybrid_search_continue | search --guided 自动等待 | 接续同一抖音搜索窗口 |
 | hybrid_comments | comments | 分页及覆盖情况 |
 | hybrid_zhihu_answers | answers | 官方 API 分页摘要。具体回答可选精选评论 |
 | hybrid_zhihu_answer | answer、diagnose | 专用 Chrome 在同页读正文和已显示的评论，或只返回访问诊断 |
@@ -41,9 +42,15 @@ tool_timeout_sec = 180
 4. `guided=true` 需要用户授权打开专用 Chrome。`waiting_for_user` 时请用户自行完成网站提示，保留原窗口。验证限时约 5 分钟，窗口关闭会取消。用 `hybrid_zhihu_continue(visit_id, profile, wait_seconds=10)` 查询同一 MCP 进程里的进度，每次等待 0 至 45 秒。收到 `running`、`resumed` 时继续查询，无 `visit_id` 时为最终结果。任务只在内存中保存，领取后清除，未领取的结果在完成约 5 分钟后过期。若收到 `forbidden` 或 `rate_limited` 则停止网页读取。
 5. CLI 的 `answer --guided`、`read --guided`、`comments --guided` 和 `diagnose --guided` 在同一进程等待。人工操作提示写到标准错误，最终 JSON 写到标准输出。旧宿主工具列表缺失新接口时，可直接用 CLI，随后重新加载 MCP 服务。
 
+## 抖音检索
+
+1. 用 `hybrid_search(query="标题关键词", sites=["douyin"], author="作者名", limit=10)`。也可直接以作者名作为查询词。`author` 只在本机筛选昵称，忽略大小写、空格和标点。只支持 `page=1`，最多检查 50 张已渲染的视频卡片。多站并发搜索时省略 `author` 和 `guided`。
+2. 读取 `results.douyin.data.items` 的 `aweme_id`（字符串）、`url`、`title`、`author`、`duration`（卡片显示的秒数）。`coverage` 中 `cards`、`usable`、`matched`、`returned` 分别计数已采集、可用、通过作者筛选和最终返回的卡片。检查标题和作者后再用 `hybrid_info` 核对。空结果只表示本页未命中。
+3. 收到 `challenge` 或 `login_required` 时，经用户同意，以原参数加 `guided=true` 打开专用窗口。收到 `waiting_for_user` 后提醒用户自行操作并保留窗口。用原 `profile` 和 `visit_id` 在同一个 MCP 进程调用 `hybrid_search_continue(visit_id, wait_seconds=10)`，每次等待 0 至 45 秒。仍有 `visit_id` 就继续查询，最终按第 2 步读取。人工验证约 5 分钟超时，关闭窗口取消。遇到拒绝访问、限流或跳转到其他内容时停止。
+
 ## 视频
 
-抖音的 `douyin-public` 提供 `hybrid_info`、`hybrid_read`、`hybrid_video_frames` 和 `hybrid_storyboard`。把视频页、分享页或带唯一 `modal_id` 的 `/user/self` 链接直接放入 `source`。只在本机提取编号，所有返回值中的 `source` 都使用标准 `/video/` 地址。不要先调 `hybrid_video_open` 或启动登录。元数据的 `duration` 单位是秒，`width` 和 `height` 来自分享页，实际可取的画面尺寸可能更小。取帧使用 `width` 控制图片宽度，沿用公开分享页的媒体版本。若验证失败或平台拒绝访问，停止该项请求。
+抖音的 `douyin-public` 提供 `hybrid_info`、`hybrid_read`、`hybrid_video_frames` 和 `hybrid_storyboard`。把视频页、分享页或带唯一 `modal_id` 的 `/user/self`、`/search/…` 或 `/jingxuan/search/…` 链接直接放入 `source`。只在本机提取编号，所有返回值中的 `source` 都使用标准 `/video/` 地址。不要先调 `hybrid_video_open` 或启动登录。元数据的 `duration` 单位是秒，`width` 和 `height` 来自分享页，实际可取的画面尺寸可能更小。取帧使用 `width` 控制图片宽度，沿用公开分享页的媒体版本。若验证失败或平台拒绝访问，停止该项请求。
 
 YouTube 的专用 Chrome 会话用于检索、元数据和画面抽样。`player_time` 是播放器位置，`actual_time` 是浏览器能提供的帧时间，缺失时为 `null`。文件下载、音视频截片和字幕走独立的下载器。浏览器连接成功并不保证下载成功。
 

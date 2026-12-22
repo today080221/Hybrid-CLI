@@ -17,7 +17,9 @@ frames = ["ffmpeg", "reader"]
 
 本地解码由 `sites.local` 选择。通常给远程 URL 取帧时先选择该站的下载器，再用本地解码器。已连接的 YouTube 专用 Chrome 可以直接从网页播放器取帧，遇到验证或会话过期时停止。需要本地解码时显式指定下载器或本地解码器。CLI 支持分别指定 `--download-provider` 和 `--provider`。如果明确指定某个 Provider，失败时不会换用其他实现。
 
-抖音使用单独的 `[sites.douyin]` 路由，可分别替换 `info`、`frames` 和 `storyboard`。仅提供画面且没有 `download` 路由的站点直接处理抽帧和故事板。后者通过 `request.sample(duration)` 取得取帧请求与实际间隔，返回值在 `coverage.effective_interval` 中报告间隔。请求地址由本机归一化。只可获取编号完全匹配的公开条目，逐跳校验媒体地址，避免把临时地址传入子进程、日志、返回值或缓存。测试见 [Douyin](../tests/test_douyin.py)。
+抖音使用单独的 `[sites.douyin]` 路由。搜索由 `douyin-search` 读取抖音视频搜索页渲染的卡片。只接受同站作品编号并重建标准链接。无绑定时使用临时访客环境，交互式搜索只使用该网站的专用目录。测试见 [Python](../tests/test_douyin_search.py) 和 [模拟页面](../integrations/node/douyin.test.mjs)。
+
+`douyin-public` 独立提供 `info`、`frames` 和 `storyboard`。仅提供画面且没有 `download` 路由的站点直接处理抽帧和故事板。后者通过 `request.sample(duration)` 取得取帧请求与实际间隔，返回值在 `coverage.effective_interval` 中报告间隔。请求地址由本机归一化。只可获取编号完全匹配的公开条目，逐跳校验媒体地址，避免把临时地址传入子进程、日志、返回值或缓存。测试见 [Douyin](../tests/test_douyin.py)。
 
 知乎的 `[sites.zhihu]` 将搜索、摘要和网页读取拆开。`zhihu-api` 负责 `answers`，只接受知乎开发者平台固定端点并拒绝重定向。`community-chrome` 实现 `answer` 和 `diagnose`，以及单独的 `read` 和 `comments`。人工验证仅限明确请求的专用窗口。不得在访问拒绝后自动切换账号或提供方。测试见 [官方接口与等待任务](../tests/test_zhihu.py) 和 [离线浏览器场景](../integrations/node/zhihu.test.mjs)。
 

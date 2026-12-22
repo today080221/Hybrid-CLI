@@ -92,8 +92,8 @@ def status(profile):
         for s in ("bilibili", "youtube", "quora", "tieba")
     } | {"opencli": "bound_unverified" if alias(profile) else "not_bound"}
     out["youtube_downloader"] = out["youtube"]
-    out["zhihu"] = "absent"
-    for site in ("youtube", "zhihu", "quora", "tieba"):
+    out["zhihu"] = out["douyin"] = "absent"
+    for site in ("youtube", "zhihu", "quora", "tieba", "douyin"):
         if connected(profile, site):
             out[site] = "browser_stored_unverified"
         elif out[site] == "absent" and (browser_home(profile, site) / ".hybrid-browser").is_file():
@@ -225,7 +225,7 @@ def auth(action, site, profile, *, file=None):
             state(profile, "youtube").unlink(missing_ok=True)
             return {"site": site, "status": "local_copy_removed"}
         raise Failure("unsupported")
-    require(site in ("bilibili", "youtube", "tieba", "quora", "zhihu"))
+    require(site in ("bilibili", "youtube", "tieba", "quora", "zhihu", "douyin"))
     target = state(profile, site)
     if action == "status":
         return {"site": site, "profile": profile, "status": status(profile)[site]}
@@ -234,7 +234,7 @@ def auth(action, site, profile, *, file=None):
             if site == "bilibili" and target.is_file():
                 result = reader(profile, "login", "status")
                 method = "reader"
-            elif site in ("youtube", "zhihu", "quora", "tieba") and connected(profile, site):
+            elif site in ("youtube", "zhihu", "quora", "tieba", "douyin") and connected(profile, site):
                 result = run_chrome(profile, "verify", site=site)
                 method = "chrome"
             elif site == "youtube" and target.is_file():
@@ -244,11 +244,11 @@ def auth(action, site, profile, *, file=None):
                     result = {"authenticated": signed_in(src.read_bytes())}
                 method = "file"
             elif (
-                site in ("zhihu", "quora", "tieba")
+                site in ("zhihu", "quora", "tieba", "douyin")
                 and (browser_home(profile, site) / ".hybrid-browser").is_file()
             ):
                 raise Failure("interaction_required", "专用窗口已创建，仍需在本机完成验证。")
-            elif site in ("youtube", "bilibili", "zhihu") or not target.is_file():
+            elif site in ("youtube", "bilibili") or target is None or not target.is_file():
                 raise Failure("login_required")
             else:
                 raise Failure("unsupported")
@@ -329,7 +329,7 @@ def auth(action, site, profile, *, file=None):
         if proc.poll() is None:
             proc.terminate()
         raise Failure("unavailable")
-    if action == "logout" and site in ("youtube", "quora", "tieba", "zhihu"):
+    if action == "logout" and site in ("youtube", "quora", "tieba", "zhihu", "douyin"):
         if target is not None:
             target.unlink(missing_ok=True)
         if connected(profile, site):

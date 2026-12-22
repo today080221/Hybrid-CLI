@@ -16,6 +16,7 @@ from .model import Result, page, video_info
 SIGN_IN = "https://www.youtube.com/signin?next=%2F"
 SITES = {
     "youtube": SIGN_IN,
+    "douyin": "https://www.douyin.com/",
     "zhihu": "https://www.zhihu.com/signin",
     "tieba": "https://tieba.baidu.com/",
     "quora": "https://www.quora.com/",
@@ -35,6 +36,13 @@ DOWNLOAD_PAGES = {
 }
 
 
+def prepare_home(home):
+    require(home.resolve() == home.absolute() and not home.is_junction(), "专用窗口需要独立的本机目录。")
+    require(not home.exists() or (home / ".hybrid-browser").is_file(), "请选择新的本机账号别名。")
+    home.mkdir(mode=0o700, parents=True, exist_ok=True)
+    (home / ".hybrid-browser").touch(exist_ok=True)
+
+
 def start_chrome(profile, site="youtube", *, download_page=None):
     require(os.name == "nt", "此登录入口当前支持 Windows。")
     home = browser_home(profile, site)
@@ -43,16 +51,13 @@ def start_chrome(profile, site="youtube", *, download_page=None):
             site == "youtube" and connected(profile) and download_page in DOWNLOAD_PAGES,
             "请先连接 YouTube 专用窗口。",
         )
-    require(home.resolve() == home.absolute() and not home.is_junction(), "专用窗口需要独立的本机目录。")
-    require(not home.exists() or (home / ".hybrid-browser").is_file(), "请选择新的本机账号别名。")
     for variable in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA"):
         base = os.getenv(variable)
         if not base:
             continue
         exe = Path(base) / "Google" / "Chrome" / "Application" / "chrome.exe"
         if exe.is_file():
-            home.mkdir(mode=0o700, parents=True, exist_ok=True)
-            (home / ".hybrid-browser").touch(exist_ok=True)
+            prepare_home(home)
             if download_page is None:
                 binding(profile, site).unlink(missing_ok=True)
             return subprocess.Popen(
@@ -114,7 +119,9 @@ def chrome_env(profile):
 def _report(event):
     if event["state"] == "waiting_for_user":
         print(
-            "请在 Hybrid 专用 Chrome 中完成知乎登录或验证，保留窗口，读取会自动继续。",
+            "请在 Hybrid 专用 Chrome 中完成抖音验证或登录，保留窗口，搜索会自动继续。"
+            if event["phase"] == "search"
+            else "请在 Hybrid 专用 Chrome 中完成知乎登录或验证，保留窗口，读取会自动继续。",
             file=sys.stderr,
             flush=True,
         )
@@ -157,7 +164,9 @@ def _interactive(args, profile, *, env, stdin, timeout):
                         {
                             "state": "waiting_for_user",
                             "reason": result["reason"],
-                            "phase": "comments" if result.get("phase") == "comments" else "answer",
+                            "phase": result.get("phase")
+                            if result.get("phase") in ("comments", "search")
+                            else "answer",
                         }
                     )
                 elif result.get("state") == "resumed":
@@ -181,11 +190,22 @@ def run_chrome(profile, action, *, site="youtube", **params):
     home = browser_home(profile, site)
     if action in ("answer", "diagnose"):
         require(site == "zhihu")
-    if not (home / ".hybrid-browser").is_file() or (action != "verify" and not connected(profile, site)):
-        raise Failure("not_installed", f"请先在本机登录 {site}。")
-    require(home.resolve() == home.absolute() and not home.is_junction())
+    if site == "douyin":
+        require(action in ("verify", "search"))
     guided = params.get("guided") is True
+    search = site == "douyin" and action == "search"
+    require(home.resolve() == home.absolute() and not home.is_junction())
     with FileLock(str(home.parent / f"{site}.lock"), timeout=10):
+        if search and guided:
+            prepare_home(home)
+        guest = search and not guided and not connected(profile, site)
+        if search:
+            params["guest"] = guest
+        if not guest and (
+            not (home / ".hybrid-browser").is_file()
+            or (action != "verify" and not (search and guided) and not connected(profile, site))
+        ):
+            raise Failure("not_installed", f"请先在本机登录 {site}。")
         runner = _interactive if guided else invoke
         result = runner(
             [binary("node"), NODE.parent / ("youtube.mjs" if site == "youtube" else "community.mjs")],
@@ -194,6 +214,8 @@ def run_chrome(profile, action, *, site="youtube", **params):
             env=chrome_env(profile),
             stdin=json.dumps({"profile": profile, "site": site, "action": action, **params}),
         )
+        if search and guided and result.get("authenticated") is True and "failure" not in result:
+            binding(profile, site).touch()
     if error := result.get("failure"):
         if error == "busy":
             raise Failure("busy", "请关闭 Hybrid 打开的专用 Chrome 窗口，然后重试。")

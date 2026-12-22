@@ -36,7 +36,16 @@ def parser():
     p.add_argument(
         "site",
         nargs="?",
-        choices=("bilibili", "youtube", "quora", "tieba", "zhihu", "all", "youtube-downloader"),
+        choices=(
+            "bilibili",
+            "youtube",
+            "quora",
+            "tieba",
+            "zhihu",
+            "douyin",
+            "all",
+            "youtube-downloader",
+        ),
     )
     p.add_argument("--file", help="仅接收本机授权文件路径")
     p.add_argument(
@@ -50,6 +59,8 @@ def parser():
     p = add(sub, "search", "按平台汇总搜索")
     p.add_argument("source", metavar="QUERY")
     p.add_argument("--sites", default="bilibili")
+    p.add_argument("--author", help="只保留作者名包含此文字的抖音视频")
+    p.add_argument("--guided", action="store_true", help="在专用 Chrome 打开抖音搜索，等本人完成验证")
     p.add_argument("--limit", type=int, default=10)
     p.add_argument("--page", type=int, default=1)
     p.add_argument("--provider")
@@ -144,7 +155,11 @@ def dispatch(args):
         return doctor(profile)
     if op == "auth":
         if kw.pop("guided"):
-            if kw["action"] == "verify" and kw["site"] in ("quora", "tieba", "zhihu") and not kw["file"]:
+            if (
+                kw["action"] == "verify"
+                and kw["site"] in ("quora", "tieba", "zhihu", "douyin")
+                and not kw["file"]
+            ):
                 from .yt_browser import verify_chrome
 
                 return {

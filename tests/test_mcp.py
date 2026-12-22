@@ -34,6 +34,8 @@ class Protocol(IsolatedAsyncioTestCase):
                             "hybrid_zhihu_answer",
                             "hybrid_zhihu_answers",
                             "hybrid_zhihu_continue",
+                            "hybrid_search",
+                            "hybrid_search_continue",
                             "hybrid_comments",
                             "hybrid_info",
                             "hybrid_auth",
@@ -44,7 +46,17 @@ class Protocol(IsolatedAsyncioTestCase):
                     self.assertFalse(any("cloud" in n or "post" in n for n in names))
                     capabilities = await c.call_tool("hybrid_capabilities", {})
                     routes = json.loads(capabilities.content[0].text)["routes"]
-                    self.assertEqual(set(routes["douyin"]), {"info", "frames", "storyboard"})
+                    self.assertEqual(set(routes["douyin"]), {"search", "info", "frames", "storyboard"})
+                    self.assertEqual(routes["douyin"]["search"], ["douyin-search"])
+                    self.assertEqual(routes["douyin"]["frames"], ["douyin-public"])
+                    invalid = await c.call_tool(
+                        "hybrid_search",
+                        {"query": "sample", "sites": ["douyin"], "page": 2, "author": "author"},
+                    )
+                    self.assertEqual(
+                        json.loads(invalid.content[0].text)["results"]["douyin"]["error"]["code"],
+                        "invalid_input",
+                    )
                     rejected = await c.call_tool(
                         "hybrid_info",
                         {"source": "https://www.douyin.com/user/self?modal_id=1&modal_id=2"},
@@ -63,6 +75,8 @@ class Protocol(IsolatedAsyncioTestCase):
                             {"source": "https://www.zhihu.com/question/42", "offset": -1},
                         ),
                         ("hybrid_zhihu_continue", {"visit_id": "missing", "wait_seconds": 0}),
+                        ("hybrid_search_continue", {"visit_id": "missing", "wait_seconds": 0}),
+                        ("hybrid_search", {"query": "sample", "sites": ["zhihu"], "guided": True}),
                     ]:
                         rejected = await c.call_tool(name, kwargs)
                         self.assertEqual(

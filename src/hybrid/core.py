@@ -14,6 +14,7 @@ from .yt_browser import CommunityChrome, YouTubeChrome, connected
 def builtin():
     from .community import OpenCLI, Quora, Tieba, Zhihu
     from .douyin import DouyinPublic
+    from .douyin_search import DouyinSearch
     from .download import YtDlp
     from .media import FFmpeg, Reader
     from .public import BiliPublic
@@ -25,6 +26,7 @@ def builtin():
         YtDlp(),
         BiliPublic(),
         DouyinPublic(),
+        DouyinSearch(),
         Tieba(),
         OpenCLI(),
         Zhihu(),
@@ -64,8 +66,9 @@ class Client:
     def _route(self, r, preferred=None):
         names = self.routes.get(r.site, {}).get(r.operation, [])
         if r.options.get("guided"):
-            require("community-chrome" in names and preferred in (None, "community-chrome"))
-            preferred = "community-chrome"
+            interactive = "douyin-search" if r.site == "douyin" else "community-chrome"
+            require(interactive in names and preferred in (None, interactive))
+            preferred = interactive
         if (preferred == "community-chrome" or names == ["community-chrome"]) and not connected(
             r.profile, r.site
         ):
