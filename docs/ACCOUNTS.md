@@ -70,7 +70,7 @@ Windows 可用 `.\hybrid.cmd auth login tieba --guided`，在专用 Chrome 登�
 
 - 有作品链接时直接用 `hybrid_info`。验证、登录、个人主页和浏览记录都不参与公开分享页读取。
 - 搜索优先使用已授权的独立目录 `.codex/private/accounts/<profile>/douyin-chrome`。未绑定时使用项目内的临时访客环境。普通搜索不弹窗。站点可能记录搜索词。
-- 抖音要求验证时，经用户同意执行 `.\hybrid.ps1 search "关键词" --sites douyin --guided`。用户在专用页完成提示后**保持窗口打开**，Hybrid 自动读取原查询并关闭窗口。只有检测到明确登录标志才绑定该目录。验证通过并能看到结果时仍可能是游客。
+- 抖音要求验证时，经用户同意执行 `.\hybrid.ps1 search "关键词" --sites douyin --guided`。用户在专用页完成提示后**保持窗口打开**，Hybrid 自动读取原查询并关闭窗口。只有检测到明确登录标志才绑定该目录。验证通过并能看到结果时仍可能是游客。用 `auth status douyin` 检查绑定状态。若显示 `browser_profile_only`，下次后台搜索仍用临时访客环境，可能再次要求验证。
 - 单独授权可用 `.\hybrid.ps1 auth login douyin --guided`。点击「登录 抖音」，完成登录后按向导提示**关闭刚打开的窗口**。后续用 `auth verify douyin` 核对。若后台验证也要求人工操作，可经用户同意用 `auth verify douyin --guided` 在原目录复核。无需插件或导出文件。
 - `auth logout douyin` 解除 Hybrid 的后台绑定并保留专用目录。下次手动打开该目录时可能仍有原账号。更换账号请换用新的 `--profile`。
 
